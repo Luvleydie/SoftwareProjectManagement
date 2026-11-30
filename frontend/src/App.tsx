@@ -24,6 +24,7 @@ import {
 } from "./WorkspaceViews";
 import { Modal } from "./components";
 import ServiceStatus from "./ServiceStatus";
+import { Brand, BroadcastBar } from "./Brand";
 
 const navigation = [
   { id: "consultas", label: "Chat", icon: MessagesSquare },
@@ -69,15 +70,9 @@ export default function App() {
       <a href="#main-content" className="skip-link">
         Saltar al contenido
       </a>
-      <aside className="sidebar">
-        <a className="brand" href="#inicio" onClick={() => navigate("inicio")}>
-          <span className="brand-mark">
-            <Scale size={25} />
-          </span>
-          <span>
-            juridIA
-          </span>
-        </a>
+      <BroadcastBar />
+      <header className="sidebar">
+        <Brand href="#inicio" onClick={() => navigate("inicio")} />
         <nav aria-label="Navegación principal">
           {navigation.map(({ id, label, icon: Icon }) => (
             <button
@@ -112,11 +107,20 @@ export default function App() {
             </div>
           </div>
         </div>
-      </aside>
+      </header>
       <div className="main-shell">
+        <header className="topbar">
+          <div className="breadcrumb">
+            <span>EL DESPACHO</span>
+            <span aria-hidden="true">/</span>
+            <strong>{view === "inicio" ? "Chat" : navigation.find(n => n.id === view)?.label ?? "Configuración"}</strong>
+          </div>
+          <span className="demo-badge"><span className={`connection-dot${API_MODE && !w.health?.database.connected ? " offline" : ""}`} />{API_MODE ? "Mi espacio" : "Demostración"}</span>
+        </header>
         <main id="main-content">
           <div className="page-heading">
             <div>
+              <span className="page-number" aria-hidden="true">{String((view === "ajustes" ? 5 : Math.max(0, navigation.findIndex(n => n.id === view))) + 1).padStart(2, "0")} /</span>
               <h1>
                 {view === "inicio"
                   ? "Chat"
@@ -144,7 +148,7 @@ export default function App() {
           {view === "documentos" && (
             <DocumentsView
               data={data}
-              onSave={w.saveDocument}
+              onUpload={w.uploadDocument}
               onDelete={w.deleteDocument}
               notify={w.notify}
               caseFilter={w.caseFilter}
@@ -171,6 +175,7 @@ export default function App() {
               setQuestion={w.setQuestion}
               onSubmit={w.submitQuery}
               onCreateCase={w.createCase}
+              onUpload={w.uploadDocument}
               notify={w.notify}
               health={w.health}
             />
@@ -190,7 +195,7 @@ export default function App() {
           )}
           <footer className="page-footer">
             <span>
-              <Scale size={14} /> juridIA · Apoyo jurídico para eventos
+              <Scale size={14} /> juridIA · Asistencia con IA
             </span>
             <span>Las respuestas requieren revisión profesional.</span>
           </footer>

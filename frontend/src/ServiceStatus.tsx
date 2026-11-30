@@ -1,11 +1,22 @@
 import { RefreshCw } from "lucide-react";
 import type { ServiceHealth } from "./types";
 
+export function aiProviderInfo(provider?: string) {
+  switch (provider) {
+    case "gemini": return { label: "Gemini", service: "Google · Gemini", cloud: "Google", script: "./scripts/configurar-gemini.ps1", keyUrl: "https://aistudio.google.com/apikey" };
+    case "openai": return { label: "GPT", service: "OpenAI · GPT", cloud: "OpenAI", script: "./scripts/configurar-gpt.ps1", keyUrl: "https://platform.openai.com/api-keys" };
+    case "ollama": return { label: "IA local", service: "Ollama", cloud: "", script: "", keyUrl: "" };
+    default: return { label: "IA", service: "Proveedor sin configurar", cloud: "", script: "", keyUrl: "" };
+  }
+}
+
 export function aiStatusLabel(health: ServiceHealth | null) {
-  if (!health) return "Comprobando disponibilidad de IA local";
+  if (!health) return "Comprobando disponibilidad de IA";
+  const provider = aiProviderInfo(health.ai.provider);
+  if (provider.cloud) return health.ai.available ? `${provider.label} configurado · ${health.ai.model}` : `${provider.label} pendiente de conexión`;
   return health.ai.available
-    ? `IA local disponible · ${health.ai.model}`
-    : `IA local no disponible · ${health.ai.model}`;
+    ? `${provider.label} disponible · ${health.ai.model}`
+    : `${provider.label} no disponible${health.ai.model ? ` · ${health.ai.model}` : ""}`;
 }
 
 export default function ServiceStatus({
@@ -19,10 +30,11 @@ export default function ServiceStatus({
   loading: boolean;
   onRefresh: () => Promise<void>;
 }) {
+  const provider = aiProviderInfo(health?.ai.provider);
   return (
     <section className="service-status" aria-label="Estado de conexión">
       <div className="section-heading">
-        <h3>Conexión local</h3>
+        <h3>Conexión de servicios</h3>
         <button
           type="button"
           className="text-button"
@@ -43,15 +55,17 @@ export default function ServiceStatus({
               {health.database.port ? ` · Puerto ${health.database.port}` : ""}
             </span>
             <span className={`status ${health.ai.available ? "green" : "amber"}`}>
-              Ollama · {health.ai.available ? "Disponible" : "No disponible"}
+              {provider.service} · {health.ai.available ? (provider.cloud ? "Configurado" : "Disponible") : "Pendiente de conexión"}
             </span>
           </div>
           <p className="small muted">Modelo: {health.ai.model}</p>
-          {!health.ai.available && (
+          {health.ai.detail && (
             <p className="small muted">
-              {health.ai.detail || "Inicia Ollama y comprueba que el modelo esté descargado para generar respuestas."}
+              {health.ai.detail}
             </p>
           )}
+          {provider.cloud && <p className="small muted">Al consultar, la pregunta, el contexto, el historial reciente y los fragmentos seleccionados se envían a {provider.cloud}. La clave permanece en el servidor.</p>}
+          {provider.cloud && !health.ai.available && <p className="small muted">Configura tu cuenta con <code>{provider.script}</code> y reinicia juridIA. <a href={provider.keyUrl} target="_blank" rel="noreferrer">Obtener clave de API</a>.</p>}
           {!health.database.connected && (
             <p className="small muted">Inicia MySQL en XAMPP para guardar y abrir tus expedientes.</p>
           )}

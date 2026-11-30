@@ -1,8 +1,9 @@
 import { useState } from "react";
 import type { ServiceHealth, User } from "./types";
-import { Scale, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Scale, Eye, EyeOff, ArrowRight, PhoneCall } from "lucide-react";
 import { api } from "./api";
 import ServiceStatus from "./ServiceStatus";
+import { Brand, BroadcastBar } from "./Brand";
 
 export default function AuthView({
   onAuthenticated,
@@ -26,19 +27,27 @@ export default function AuthView({
   const [showPassword, setShowPassword] = useState(false);
   return (
     <main className="auth-page">
-      <div className="auth-story">
-        <a className="brand" href="/">
-          <span className="brand-mark">
-            <Scale size={25} />
-          </span>
-          <span>
-            juridIA
-          </span>
-        </a>
-      </div>
+      <BroadcastBar />
+      <header className="auth-header">
+        <Brand />
+        <span className="masthead-note">EL DESPACHO DIGITAL</span>
+      </header>
+      <div className="auth-content">
+        <section className="auth-story" aria-label="Bienvenido a juridIA">
+          <span className="slanted-label"><PhoneCall size={17} /> ¿DUDAS LEGALES?</span>
+          <p className="auth-headline">MEJOR<br />PREGUNTA.<span>A JURIDIA.</span></p>
+          <p className="auth-pitch">Tus documentos en orden.<br />Tus dudas, sobre la mesa.</p>
+          <div className="auth-services" aria-label="Qué puedes hacer">
+            <span><b>01</b> CONSULTA</span>
+            <span><b>02</b> REVISA</span>
+            <span><b>03</b> PREPARA</span>
+          </div>
+        </section>
+        <section className="auth-console" aria-labelledby="auth-title">
+          <div className="console-strip"><span><span className="console-dot" /> ACCESO AL DESPACHO</span><span aria-hidden="true">● ● ●</span></div>
       <div className="auth-form">
 
-        <h1>
+        <h1 id="auth-title">
           {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
         </h1>
         <p>
@@ -92,7 +101,7 @@ export default function AuthView({
               type={showPassword ? "text" : "password"}
               aria-label="Contraseña"
               required
-              minLength={12}
+              minLength={mode === "register" ? 12 : 1}
               maxLength={128}
               autoComplete={
                 mode === "login" ? "current-password" : "new-password"
@@ -109,9 +118,10 @@ export default function AuthView({
             )}
           </label>
           {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
+            <div className="form-error" role="alert">
+              <p>{error}</p>
+              {mode === "login" && error.includes("Correo o contraseña") && <p className="auth-error-help">Usa la cuenta que creaste en juridIA. Si aún no tienes una, selecciona «¿Primera vez? Crea una cuenta».</p>}
+            </div>
           )}
           <button className="button primary" disabled={busy}>
             {busy
@@ -134,12 +144,12 @@ export default function AuthView({
             ? "¿Primera vez? Crea una cuenta"
             : "Ya tengo una cuenta"}
         </button>
-        <p className="auth-notice">
-          Versión de desarrollo. La recuperación de cuenta y el acceso
-          administrativo aún no están disponibles.
-        </p>
         {(healthError || (health && !health.database.connected)) && <ServiceStatus health={health} error={healthError} loading={healthLoading} onRefresh={onRefreshHealth} />}
       </div>
+          <div className="console-foot"><Scale size={17} /> AQUÍ EMPIEZA TU CASO.</div>
+        </section>
+      </div>
+      <footer className="auth-footer"><span>juridIA · Asistencia con IA</span><span>Orientación preliminar. Requiere revisión profesional.</span></footer>
     </main>
   );
 }

@@ -24,6 +24,8 @@ export interface Document {
   size: number;
   text: string;
   created_at: string;
+  extraction_warnings?: string[];
+  format?: string;
 }
 export interface Citation {
   document_id: string;
@@ -41,7 +43,7 @@ export interface ServiceHealth {
   status: "ok" | "degraded";
   version: string;
   database: { connected: boolean; engine: string; port: number | null };
-  ai: { available: boolean; provider: "ollama"; model: string; detail?: string };
+  ai: { available: boolean; provider: string; model: string; detail?: string; configured?: boolean; verified?: boolean };
   generation_enabled: boolean;
   legal_corpus_ready: boolean;
 }
