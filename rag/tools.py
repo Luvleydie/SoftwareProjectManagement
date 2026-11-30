@@ -14,6 +14,7 @@ Desde un nodo o script externo:
         build_chunks,
         embed_chunks,
         save_chunks_to_db,
+        retrieve_chunks,
     )
 
 Desde la CLI:
@@ -31,7 +32,7 @@ from .parser import parse as parse_markdown_law, ParsedUnit
 # ── Chunker basado en unidades parseadas (versión legacy standalone) ─────────
 from .chunker import build_chunks, Chunk
 
-# ── Cliente de embeddings Ollama ────────────────────���────────────────────────
+# ── Cliente de embeddings Ollama ─────────────────────────────────────────────
 from .embedder import embed, check_model as check_embedding_model
 
 # ── Repositorio PostgreSQL (ingestion_runs, legal_chunks, source_versions) ───
@@ -46,6 +47,15 @@ from .repository import (
     finalize_run,
     run_summary,
 )
+
+# ── Retrieval Layer — Paso 2 ─────────────────────────────────────────────────
+from .retrieval import retrieve as retrieve_chunks, Reranker
+
+# ── Modelos de datos del Retrieval Layer ─────────────────────────────────────
+from .state import RetrievalQuery, RetrievedChunk, RetrievalResult, RetrievalState
+
+# ── Nodos LangGraph ──────────────────────────────────────────────────────────
+from .nodes import retrieve_node
 
 # ── Configuración compartida ─────────────────────────────────────────────────
 from .config import (
@@ -85,6 +95,14 @@ __all__ = [
     'mark_chunk_failed',
     'finalize_run',
     'run_summary',
+    # Retrieval Layer
+    'retrieve_chunks',
+    'Reranker',
+    'RetrievalQuery',
+    'RetrievedChunk',
+    'RetrievalResult',
+    'RetrievalState',
+    'retrieve_node',
     # Configuración
     'database_url',
     'ollama_url',

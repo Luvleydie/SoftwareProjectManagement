@@ -80,11 +80,13 @@ async def ingest_document(
     """Pipeline determinista de ingesta via LangGraph.
 
     Pasos del grafo:
-    1. **sanitize** — validación por magic bytes, tamaño, extensión, SHA-256
-    2. **parse** — extracción determinista de texto y estructura
-    3. **markdown** — conversión a Markdown con front-matter y TOC
-    4. **chunk** — segmentación con overlap, IDs deterministas
-    5. **persist** — guardado en PostgreSQL
+    1. **validate** — MIME real (libmagic + magic bytes), tamaño por tipo,
+                      escaneo de contenido malicioso (JS/macros/VBA/DDE/ejecutables)
+    2. **sanitize** — reutiliza MIME de validate; calcula SHA-256 y coherencia
+    3. **parse** — extracción determinista de texto y estructura
+    4. **markdown** — conversión a Markdown con front-matter y TOC
+    5. **chunk** — segmentación con overlap, IDs deterministas
+    6. **persist** — guardado en PostgreSQL
 
     Cada paso puede cortocircuitar a END si falla.
     """
@@ -123,6 +125,7 @@ async def ingest_document(
             'detail': result.get('error_message', 'Error en el pipeline.'),
             'code': result.get('error_code', 'PIPELINE_ERROR'),
             'steps': result.get('steps', []),
+            'scan_findings': result.get('scan_findings', []),
         })
 
     # Respuesta limpia (sin raw_content)
@@ -146,6 +149,8 @@ async def ingest_document(
         'steps': result.get('steps', []),
         'duration_total_ms': result.get('duration_total_ms', 0),
         'processed_at': result.get('processed_at', ''),
+        'mime_validated': result.get('mime_validated', False),
+        'scan_passed': result.get('scan_passed', False),
     }
 
 

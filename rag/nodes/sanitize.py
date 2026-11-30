@@ -2,24 +2,28 @@
 
 Verificaciones deterministas (sin heurísticas ni IA):
   1. Tamaño máximo (configurable, default 20 MB).
-  2. Detección de tipo real por magic bytes (no confiar en Content-Type).
+  2. Tipo MIME real: reutiliza ``detected_mime`` si ya lo calculó
+     ``validate_node``; si no, lo detecta por magic bytes propios.
   3. Extensión coherente con el tipo detectado.
-  4. Rechazo de archivos con patrones peligrosos (macros, scripts embebidos).
+  4. Rechazo de archivos con patrones peligrosos (macros, scripts embebidos),
+     a menos que ``scan_passed=True`` del nodo validate (evita doble escaneo).
   5. Hash SHA-256 para deduplicación e integridad.
+
+Nota: cuando el grafo incluye ``validate_node`` antes de este nodo, la
+detección MIME y el escaneo ya están hechos y se reutilizan sin recálculo.
 """
+from __future__ import annotations
+
 import hashlib
 import time
+from typing import TYPE_CHECKING
 
-from ..state import PipelineState, MIME_TO_DOCTYPE
+if TYPE_CHECKING:
+    from ..state import PipelineState
 
-# ── Magic bytes ──────────────────────────────────────────────────────────────
+from ..state import MIME_TO_DOCTYPE
 
-MAGIC_SIGNATURES: dict[str, list[tuple[int, bytes]]] = {
-    'application/pdf': [(0, b'%PDF')],
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': [
-        (0, b'PK\x03\x04'),
-    ],
-}
+# ── Magic bytes (fallback cuando validate_node no corrió) ────────────────────
 
 MIME_TO_EXTENSIONS: dict[str, set[str]] = {
     'application/pdf': {'.pdf'},
@@ -28,29 +32,25 @@ MIME_TO_EXTENSIONS: dict[str, set[str]] = {
 }
 
 DANGEROUS_PATTERNS: list[tuple[str, bytes]] = [
-    ('vba_macro', b'VBAProject'),
-    ('vba_macro', b'_VBA_PROJECT'),
-    ('javascript', b'/JavaScript'),
-    ('javascript', b'/JS'),
-    ('launch_action', b'/Launch'),
-    ('openaction', b'/OpenAction'),
-    ('embedded_file', b'/EmbeddedFile'),
-    ('acroform', b'/AcroForm'),
+    ('vba_macro',       b'VBAProject'),
+    ('vba_macro',       b'_VBA_PROJECT'),
+    ('javascript',      b'/JavaScript'),
+    ('javascript',      b'/JS'),
+    ('launch_action',   b'/Launch'),
+    ('openaction',      b'/OpenAction'),
+    ('embedded_file',   b'/EmbeddedFile'),
+    ('acroform',        b'/AcroForm'),
 ]
 
 DEFAULT_MAX_SIZE = 20 * 1024 * 1024
 
 
-def _detect_mime(content: bytes, filename: str) -> str:
-    """Detecta el tipo MIME real basándose en magic bytes."""
-    for mime, signatures in MAGIC_SIGNATURES.items():
-        for offset, magic in signatures:
-            if content[offset:offset + len(magic)] == magic:
-                if mime.startswith('application/vnd.openxmlformats'):
-                    if b'word/' not in content[:4096]:
-                        continue
-                return mime
-    # Intentar detectar como texto plano
+def _detect_mime_fallback(content: bytes, filename: str) -> str:
+    """Detección de MIME por magic bytes, usada solo si validate_node no corrió."""
+    if content[:4] == b'%PDF':
+        return 'application/pdf'
+    if content[:4] == b'PK\x03\x04' and b'word/' in content[:4096]:
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     try:
         content[:8192].decode('utf-8')
         if content.count(b'\x00') / max(len(content), 1) < 0.01:
@@ -63,27 +63,32 @@ def _detect_mime(content: bytes, filename: str) -> str:
 
 
 def _scan_dangerous(content: bytes) -> list[str]:
-    """Busca patrones binarios peligrosos."""
+    """Escaneo básico de patrones peligrosos (fallback si validate_node no corrió)."""
     return list({label for label, pattern in DANGEROUS_PATTERNS if pattern in content})
 
 
 # ── Nodo LangGraph ───────────────────────────────────────────────────────────
 
-def sanitize_node(state: PipelineState) -> dict:
+def sanitize_node(state: 'PipelineState') -> dict:
     """Nodo de sanitización: valida el binario y extrae metadatos básicos.
 
-    Lee: raw_content, original_filename, max_file_size
+    Lee  : raw_content, original_filename, max_file_size,
+           detected_mime (opcional, de validate_node),
+           scan_passed   (opcional, de validate_node)
     Escribe: detected_mime, detected_type, sha256, file_size, status, steps
     """
     start = time.monotonic()
-    content = state['raw_content']
-    filename = state.get('original_filename', 'unknown')
-    max_size = state.get('max_file_size', DEFAULT_MAX_SIZE)
-    steps = list(state.get('steps', []))
+    content: bytes = state['raw_content']
+    filename: str = state.get('original_filename', 'unknown')
+    max_size: int = state.get('max_file_size', DEFAULT_MAX_SIZE)
+    steps: list[dict] = list(state.get('steps', []))
 
     def _fail(msg: str, code: str) -> dict:
         elapsed = round((time.monotonic() - start) * 1000)
-        steps.append({'step': 'sanitize', 'status': 'error', 'duration_ms': elapsed, 'detail': msg})
+        steps.append({
+            'step': 'sanitize', 'status': 'error',
+            'duration_ms': elapsed, 'detail': msg,
+        })
         return {
             'status': 'failed',
             'error_code': code,
@@ -96,7 +101,8 @@ def sanitize_node(state: PipelineState) -> dict:
     if len(content) == 0:
         return _fail('El archivo está vacío.', 'EMPTY_FILE')
 
-    # 2. Tamaño
+    # 2. Tamaño global (ya comprobado en validate_node si corrió, pero es
+    #    barato repetirlo como defensa en profundidad)
     if len(content) > max_size:
         return _fail(
             f'El archivo excede el límite de {max_size // (1024 * 1024)} MB.',
@@ -104,13 +110,16 @@ def sanitize_node(state: PipelineState) -> dict:
         )
 
     # 3. Tipo real
-    try:
-        detected_mime = _detect_mime(content, filename)
-    except ValueError as exc:
-        return _fail(str(exc), 'UNKNOWN_TYPE')
+    # Reutilizar detected_mime si validate_node ya lo calculó
+    detected_mime: str | None = state.get('detected_mime')
+    if not detected_mime:
+        try:
+            detected_mime = _detect_mime_fallback(content, filename)
+        except ValueError as exc:
+            return _fail(str(exc), 'UNKNOWN_TYPE')
 
     # 4. Extensión coherente
-    ext = '.' + filename.rsplit('.', 1)[-1].lower() if '.' in filename else ''
+    ext = ('.' + filename.rsplit('.', 1)[-1].lower()) if '.' in filename else ''
     allowed = MIME_TO_EXTENSIONS.get(detected_mime, set())
     if ext and allowed and ext not in allowed:
         return _fail(
@@ -119,12 +128,15 @@ def sanitize_node(state: PipelineState) -> dict:
         )
 
     # 5. Patrones peligrosos
-    threats = _scan_dangerous(content)
-    if threats:
-        return _fail(
-            f'Contenido potencialmente peligroso: {", ".join(sorted(threats))}.',
-            'DANGEROUS_CONTENT',
-        )
+    # Si validate_node ya escaneó y pasó, no repetir el escaneo básico.
+    scan_passed: bool | None = state.get('scan_passed')
+    if not scan_passed:
+        threats = _scan_dangerous(content)
+        if threats:
+            return _fail(
+                f'Contenido potencialmente peligroso: {", ".join(sorted(threats))}.',
+                'DANGEROUS_CONTENT',
+            )
 
     # 6. Hash SHA-256
     sha256 = hashlib.sha256(content).hexdigest()
@@ -137,7 +149,11 @@ def sanitize_node(state: PipelineState) -> dict:
     elapsed = round((time.monotonic() - start) * 1000)
     steps.append({
         'step': 'sanitize', 'status': 'ok', 'duration_ms': elapsed,
-        'detail': f'Tipo: {detected_mime}, SHA-256: {sha256[:12]}…, {len(content)} bytes',
+        'detail': (
+            f'Tipo: {detected_mime} | '
+            f'SHA-256: {sha256[:12]}… | '
+            f'{len(content):,} bytes'
+        ),
     })
 
     return {

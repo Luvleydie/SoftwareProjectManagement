@@ -14,3 +14,6 @@ langgraph>=0.2,<1
 langchain-core>=0.3,<1
 pymupdf>=1.24,<2
 python-docx>=1.1,<2
+# Detección de MIME real vía libmagic
+# En Windows instalar también: pip install python-magic-bin
+python-magic>=0.4.27,<1

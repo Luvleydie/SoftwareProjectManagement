@@ -1,7 +1,16 @@
 """Grafo LangGraph del pipeline determinista de ingesta.
 
 Topología:
-  sanitize → parse → markdown → chunk → embed → persist → END
+  validate → sanitize → parse → markdown → chunk → embed → persist → END
+
+  validate  — MIME real (libmagic + magic bytes), tamaño por tipo, escaneo
+              de contenido malicioso (PDF JS/macros, VBA, DDE, ejecutables).
+  sanitize  — Reutiliza MIME de validate; calcula SHA-256 e idempotencia.
+  parse     — Extracción de texto estructurado (PDF/DOCX/TXT).
+  markdown  — Conversión a Markdown con front-matter y TOC.
+  chunk     — Segmentación con overlap e IDs deterministas.
+  embed     — Generación de vectores (opcional, requiere Ollama).
+  persist   — Guardado en PostgreSQL.
 
 Cada arista es condicional: si algún nodo marca status='failed', el grafo
 va directamente a END sin ejecutar los nodos siguientes.
@@ -17,9 +26,17 @@ LangGraph (retrieval, QA) para formar el sistema RAG completo.
 from langgraph.graph import END, StateGraph
 
 from .state import PipelineState
-from .nodes import sanitize_node, parse_node, markdown_node, chunk_node, embed_node, persist_node
+from .nodes import (
+    validate_node,
+    sanitize_node,
+    parse_node,
+    markdown_node,
+    chunk_node,
+    embed_node,
+    persist_node,
+)
 
-PIPELINE_VERSION = '1.1.0'
+PIPELINE_VERSION = '1.2.0'
 
 
 def _should_continue(state: PipelineState) -> str:
@@ -54,6 +71,7 @@ def build_ingestion_graph(
     graph = StateGraph(PipelineState)
 
     # ── Registrar nodos ──────────────────────────────────────────────────
+    graph.add_node('validate', validate_node)
     graph.add_node('sanitize', sanitize_node)
     graph.add_node('parse', parse_node)
     graph.add_node('markdown', markdown_node)
@@ -64,9 +82,14 @@ def build_ingestion_graph(
         graph.add_node('persist', persist_node)
 
     # ── Entry point ──────────────────────────────────────────────────────
-    graph.set_entry_point('sanitize')
+    graph.set_entry_point('validate')
 
     # ── Edges con conditional routing ────────────────────────────────────
+    graph.add_conditional_edges(
+        'validate',
+        _should_continue,
+        {'continue': 'sanitize', 'end': END},
+    )
     graph.add_conditional_edges(
         'sanitize',
         _should_continue,
