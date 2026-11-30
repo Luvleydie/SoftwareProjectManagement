@@ -1,4 +1,34 @@
-# Verificación de la base local · 15 de octubre de 2026
+# Verificación de la base local · 26 de noviembre de 2026
+
+Se incorporó Gemini como proveedor predeterminado y se corrigieron las etiquetas del chat, borradores y configuración para distinguir Gemini, OpenAI y Ollama. La clave se configura con `scripts/configurar-gemini.ps1` y permanece en el backend. La configuración MySQL existente se conservó.
+
+| Comprobación | Resultado actual |
+|---|---|
+| `npm run build` | TypeScript y Vite correctos |
+| `npm test` | 4 pruebas aprobadas |
+| `python -m pytest -q` | 70 pruebas aprobadas; incluye 27 casos del adaptador Gemini y 4 regresiones de acceso/validación |
+| Chat con Gemini simulado | Registro, PDF/DOCX, citas, error de cuota, persistencia, nuevo chat y bloqueo sin clave correctos |
+| Chat con OpenAI simulado | Mismo recorrido aprobado; compatibilidad conservada |
+| `python scripts/verify_browser.py` | 11 recorridos aprobados contra FastAPI y MySQL reales; cuenta temporal eliminada al terminar |
+| Accesibilidad y móvil | 0 infracciones axe detectadas, 0 errores JavaScript, sin desbordamiento a 390/320 px |
+| `scripts/configurar-gemini.ps1` | Sintaxis PowerShell comprobada; entrada oculta y actualización de variables individuales |
+| Inicio | `./iniciar.ps1 -SegundoPlano` correcto; interfaz HTTP 200 en `http://127.0.0.1:5173/` |
+| Base de datos | MySQL conectado en puerto 3306 |
+| Gemini real | Pendiente: no hay `GEMINI_API_KEY`; la API informa `configured=false`, `verified=false` y `generation_enabled=false` |
+
+La prueba simulada valida el adaptador HTTP y el recorrido de la aplicación, pero no acredita acceso, cuota ni calidad de respuestas del servicio real de Google. La API informa `degraded` por la clave ausente; las funciones de cuentas, expedientes, documentos y plantillas están disponibles. Sigue presente el aviso de deprecación del cliente de pruebas Starlette/httpx.
+
+Evidencias de esta revisión: `tmp/legal-chat-test-5BvoSg/` (Gemini), `tmp/legal-chat-test-JLCURp/` (OpenAI), `tmp/browser-results.json` (MySQL) y `tmp/runtime/` (ejecución). Las capturas de Gemini en escritorio y 320 px se revisaron visualmente.
+
+### Corrección de acceso y recuperación de la presentación
+
+Se separó el mínimo de contraseña de registro (12 caracteres) de la comprobación de acceso (acepta la contraseña existente desde 1 carácter). La verificación Argon2 y el máximo de 128 caracteres se mantienen. Las pruebas incluyen una cuenta anterior con contraseña corta válida, una contraseña incorrecta, un registro corto rechazado y mensajes de validación en español que no reflejan la contraseña.
+
+Se retiró la importación de `simple.css` y se incorporó `workspace.css` para recuperar la tarjeta de acceso centrada, navegación lateral, iconos, colores y tarjetas de las capturas previas. El menú móvil conserva todas las secciones, y los encabezados se apilan cuando falta espacio. Las vistas se comprobaron en escritorio, 390 y 320 px; las capturas de acceso y chat también se inspeccionaron visualmente.
+
+Los 11 recorridos con MySQL se repitieron con el nuevo frontend, incluyendo intento incorrecto y acceso correcto desde el navegador. El recorrido de chat se repitió con Gemini simulado después de los ajustes de estilo: `tmp/legal-chat-test-PqPA2V/`. El proyecto quedó ejecutándose con frontend HTTP 200, MySQL conectado y Gemini pendiente de clave. El arranque usa el ejecutable del entorno virtual directamente y no requiere `Activate.ps1`.
+
+## Registro histórico · 15 de octubre de 2026
 
 Incremento 0.3: historial persistente de borradores y recuperación como nueva revisión; búsqueda documental y plantillas sin IA seleccionables; navegación por URL; mejoras de sesión y conexión; interfaz refinada en escritorio y móvil; arranque local con cuentas por defecto y parada de procesos registrados.
 

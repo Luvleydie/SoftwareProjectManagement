@@ -14,7 +14,10 @@ from uuid import UUID, uuid4
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import JSON, Column, Float, Integer, String, delete, select, update
 from sqlalchemy.exc import IntegrityError
@@ -27,6 +30,7 @@ from . import models as _models  # noqa: F401 — registers LegalSource/SourceVe
 from . import pipeline_models as _pipeline_models  # noqa: F401 — registers IngestedDocument
 from .sources import router as sources_router
 from .pipeline_routes import router as pipeline_router
+from .documents import DocumentError, MAX_FILE_BYTES, extract_document
 
 ALLOWED_ORIGINS = set(os.getenv('JURIDIA_ALLOWED_ORIGINS', 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://testserver').split(','))
 SECURE_COOKIE = os.getenv('JURIDIA_SECURE_COOKIES', 'false').lower() == 'true'
@@ -83,6 +87,29 @@ attempts: dict[str, deque] = defaultdict(deque)
 attempt_lock = Lock()
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError):
+    if request.url.path not in {'/api/auth/login', '/api/auth/register'}:
+        return await request_validation_exception_handler(request, error)
+    # Authentication validation must not echo passwords or supplied values.
+    messages = []
+    for issue in error.errors():
+        field = issue['loc'][-1] if issue['loc'] else ''
+        if field == 'email':
+            messages.append('Escribe un correo electrónico válido.')
+        elif field == 'password':
+            if issue['type'] == 'string_too_long':
+                messages.append('La contraseña admite hasta 128 caracteres.')
+            elif request.url.path.endswith('/register'):
+                messages.append('Para crear una cuenta, usa una contraseña de al menos 12 caracteres.')
+            else:
+                messages.append('Escribe tu contraseña.')
+        elif field == 'name':
+            messages.append('Escribe tu nombre (hasta 100 caracteres).')
+    detail = ' '.join(dict.fromkeys(messages)) or 'Revisa los campos del formulario e inténtalo de nuevo.'
+    return JSONResponse({'detail': detail}, status_code=422)
+
+
 @app.middleware('http')
 async def security_checks(request: Request, call_next):
     correlation_id = str(uuid4())
@@ -91,11 +118,12 @@ async def security_checks(request: Request, call_next):
         if origin and origin not in ALLOWED_ORIGINS:
             return JSONResponse({'detail': 'Origen no autorizado.', 'code': 'INVALID_ORIGIN', 'request_id': correlation_id}, status_code=403)
         try:
-            if int(request.headers.get('content-length', '0')) > 2 * 1024 * 1024:
-                return JSONResponse({'detail': 'La solicitud supera el límite de 2 MB.', 'code': 'TOO_LARGE'}, status_code=413)
+            limit = MAX_FILE_BYTES if request.url.path.endswith('/documents/upload') else 2 * 1024 * 1024
+            if int(request.headers.get('content-length', '0')) > limit:
+                return JSONResponse({'detail': f'La solicitud supera el límite de {limit // (1024 * 1024)} MB.', 'code': 'TOO_LARGE'}, status_code=413)
         except ValueError:
             return JSONResponse({'detail': 'Solicitud no válida.'}, status_code=400)
-        if request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate'}:
+        if request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate'} or request.url.path.endswith('/documents/upload'):
             key = f'{request.client.host if request.client else "unknown"}:{request.url.path}'
             with attempt_lock:
                 now = time.monotonic()
@@ -174,10 +202,11 @@ def save_artifact(db: Session, data: dict, user: UserRow, kind: str):
 
 class Login(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class Register(Login):
+    password: str = Field(min_length=12, max_length=128)
     name: str = Field(min_length=1, max_length=100)
 
 
@@ -343,6 +372,26 @@ def delete_document(document_id: UUID, auth=Depends(identity), db: Session = Dep
         if str(document_id) in consultation.data.get('input_document_ids', []) or any(c['document_id'] == str(document_id) for c in consultation.data.get('citations', [])):
             db.delete(consultation)
     db.delete(document); db.commit()
+
+
+@app.post('/api/cases/{case_id}/documents/upload', status_code=201)
+async def upload_document(case_id: UUID, name: str, request: Request, auth=Depends(identity), db: Session = Depends(db_session)):
+    owned(db, str(case_id), auth[0].id, 'cases')
+    owner_id, token_hash = auth[0].id, auth[1].token_hash
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_FILE_BYTES:
+            raise HTTPException(413, 'El archivo supera el límite de 10 MB.')
+        raw.extend(chunk)
+    db.rollback()
+    try:
+        extracted = await run_in_threadpool(extract_document, name, bytes(raw))
+    except DocumentError as error:
+        raise HTTPException(415, str(error)) from None
+    user = validate_publication(db, owner_id, token_hash, str(case_id), [])
+    data = {'id': str(uuid4()), 'case_id': str(case_id), 'name': name, 'size': len(raw),
+            'created_at': datetime.now(timezone.utc).isoformat(), **extracted}
+    return save_artifact(db, data, user, 'documents')
 
 
 @app.post('/api/consultations', status_code=201)

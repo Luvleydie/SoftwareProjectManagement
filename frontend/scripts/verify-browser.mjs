@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const apiMode = process.env.JURIDIA_E2E_API === "1";
+const liveAi = apiMode && process.env.JURIDIA_E2E_LIVE_AI === "1";
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
 const errors = [];
@@ -57,7 +58,7 @@ try {
       .getByLabel("Expediente para el documento")
       .selectOption({ label: "Evento QA" });
     await page
-      .getByLabel("Seleccionar archivo TXT")
+      .getByLabel("Seleccionar documento")
       .setInputFiles({
         name: "prueba.txt",
         mimeType: "text/plain",
@@ -73,7 +74,7 @@ try {
       .getByRole("button", { name: "Cerrar ventana", exact: true })
       .click();
   });
-  await check("Chat con IA real y documentos", async () => {
+  if (liveAi) await check("Chat con IA real y documentos", async () => {
     await go("Chat");
     await page.getByText("Contexto y documentos (opcional)", {exact:true}).click();
     await page.getByLabel("Expediente de trabajo").selectOption({label:"Evento QA"});
@@ -84,7 +85,7 @@ try {
     const result = await response;
     assert.equal(result.status(), 201, await result.text());
     const answer = await result.json();
-    assert.equal(answer.generation.provider, 'ollama');
+    assert.ok(['gemini', 'ollama', 'openai'].includes(answer.generation.provider));
     assert.ok(answer.citations.length > 0);
     await page.locator('.chat-message.assistant').waitFor();
     await page.getByText("Fuentes y detalles", {exact:true}).click();
@@ -237,6 +238,11 @@ try {
       await page.getByRole("button", { name: "Configuración", exact: true }).click();
       await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
       await page.getByLabel("Correo electrónico").fill(process.env.JURIDIA_E2E_EMAIL);
+      await page.getByLabel("Contraseña", { exact: true }).fill("otra");
+      const failedLogin = page.waitForResponse(r => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST');
+      await page.getByRole("button", { name: "Entrar a mi espacio" }).click();
+      assert.equal((await failedLogin).status(), 401);
+      await page.getByRole("alert").filter({ hasText: "Correo o contraseña incorrectos." }).waitFor();
       await page.getByLabel("Contraseña", { exact: true }).fill(process.env.JURIDIA_E2E_PASSWORD);
       await page.getByRole("button", { name: "Entrar a mi espacio" }).click();
       await page.getByRole("heading", { name: "Chat" }).waitFor();

@@ -38,7 +38,8 @@ try {
     if (Test-LocalPort 5173) { throw 'El puerto 5173 está ocupado. Abre http://127.0.0.1:5173 si juridIA ya está ejecutándose.' }
     if (-not $Demo) {
         if (Test-LocalPort 8000) { throw 'El puerto 8000 está ocupado. Detén la instancia anterior antes de iniciar otra.' }
-        if (-not $SinIA -and (Test-Path -LiteralPath $ollamaExecutable) -and -not (Test-LocalPort 11434)) {
+        $aiProvider = & $pythonExecutable -c "import os,sys; from dotenv import dotenv_values; from pathlib import Path; config=dotenv_values(Path(sys.argv[1]) / '.env'); print(os.getenv('JURIDIA_AI_PROVIDER', config.get('JURIDIA_AI_PROVIDER', 'gemini')))" $backendDirectory
+        if ($aiProvider.Trim() -eq 'ollama' -and -not $SinIA -and (Test-Path -LiteralPath $ollamaExecutable) -and -not (Test-LocalPort 11434)) {
             $env:OLLAMA_HOST = '127.0.0.1:11434'
             $env:OLLAMA_MODELS = Join-Path $projectDirectory '.tools\ollama-models'
             $env:OLLAMA_NUM_PARALLEL = '1'
@@ -56,7 +57,8 @@ try {
         $started.Add($backend)
         $health = Wait-Service 'http://127.0.0.1:8000/api/health' $backend
         if (-not $health.database.connected) { throw 'La base de datos no está conectada. Revisa backend/.env y el servicio MySQL.' }
-        Write-Host "Base de datos: $($health.database.engine). IA disponible: $($health.ai.available)."
+        Write-Host "Base de datos: $($health.database.engine). IA: $($health.ai.provider) / $($health.ai.model). Configurada o disponible: $($health.ai.available)."
+        if (-not $health.ai.available) { Write-Warning $health.ai.detail }
         $env:VITE_DATA_MODE = 'api'
     } else {
         $env:VITE_DATA_MODE = 'demo'

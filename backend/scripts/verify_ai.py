@@ -1,4 +1,4 @@
-"""Optional live local-model smoke test using a disposable account and fixture."""
+"""Optional live AI smoke test using the configured provider and a disposable account."""
 import secrets
 import sys
 from pathlib import Path
@@ -12,6 +12,12 @@ from app.main import Artifact, DraftVersion, SessionLocal, SessionRow, UserRow
 email = f'qa-ai-{uuid4()}@example.com'
 try:
     with httpx.Client(base_url='http://127.0.0.1:8000', timeout=260, trust_env=False) as client:
+        health = client.get('/api/health')
+        health.raise_for_status()
+        status = health.json()
+        if not status['generation_enabled']:
+            raise RuntimeError(status['ai']['detail'])
+        provider = status['ai']['provider']
         registration = client.post('/api/auth/register', json={'name': 'Prueba IA', 'email': email, 'password': secrets.token_urlsafe(24)})
         registration.raise_for_status()
         client.headers['X-CSRF-Token'] = registration.json()['csrf']
@@ -23,17 +29,17 @@ try:
         if response.status_code != 201:
             raise RuntimeError(f'Generación no completada: {response.status_code} {response.text}')
         answer = response.json()
-        assert answer['generation']['provider'] == 'ollama'
+        assert answer['generation']['provider'] == provider
         assert answer['citations'] and all(c['passage'] in document['text'] for c in answer['citations'])
         assert answer['disclaimer'] and answer['limitations']
-        print(f'OK: generación local real con {answer["generation"]["model"]}; {len(answer["citations"])} citas literales; {answer["generation"]["duration_ms"]} ms.')
+        print(f'OK: generación real con {provider} / {answer["generation"]["model"]}; {len(answer["citations"])} citas literales; {answer["generation"]["duration_ms"]} ms.')
         thread = str(uuid4())
         first = client.post('/api/consultations', json={'question': 'Estoy organizando un evento llamado FarolAzul. Recuerda ese nombre para la siguiente pregunta y confírmalo brevemente.', 'conversation_id': thread})
         first.raise_for_status()
         second = client.post('/api/consultations', json={'question': '¿Cómo se llama el evento que te acabo de mencionar?', 'conversation_id': thread})
         second.raise_for_status()
         assert 'farolazul' in second.json()['answer'].lower(), second.json()['answer']
-        assert second.json()['generation']['provider'] == 'ollama'
+        assert second.json()['generation']['provider'] == provider
         assert second.json()['case_id'] == ''
         print('OK: chat sin expediente y seguimiento con memoria real de la conversación.')
 finally:

@@ -173,6 +173,23 @@ export function useWorkspace() {
     const saved = API_MODE ? await api.saveDocument(value) : value;
     setData((p) => ({ ...p, documents: [saved, ...p.documents] }));
   }
+  async function uploadDocument(file: File, caseId: string): Promise<Document> {
+    if (!caseId) throw new Error("Selecciona un expediente para guardar el documento.");
+    if (!/\.(pdf|docx|txt)$/i.test(file.name)) throw new Error("Admitimos PDF, Word DOCX y TXT UTF-8.");
+    const maxBytes = file.name.toLowerCase().endsWith(".txt") ? 1024 * 1024 : 10 * 1024 * 1024;
+    if (file.size > maxBytes) throw new Error(`El archivo supera el límite de ${maxBytes / (1024 * 1024)} MB.`);
+    let saved: Document;
+    if (API_MODE) {
+      saved = await api.uploadDocument(file, caseId);
+    } else {
+      if (!file.name.toLowerCase().endsWith(".txt")) throw new Error("La demostración admite TXT. Abre la aplicación local para leer PDF y DOCX.");
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      if (!text.trim() || /[\x00-\x08\x0E-\x1F]/.test(text)) throw new Error("Se necesita texto UTF-8 legible.");
+      saved = { id: id(), name: file.name, case_id: caseId, size: file.size, text, created_at: new Date().toISOString() };
+    }
+    setData(p => ({ ...p, documents: [saved, ...p.documents] }));
+    return saved;
+  }
   async function saveDraft(value: Draft) {
     const saved = API_MODE ? await api.saveDraft(value) : value;
     rememberDraft(saved);
@@ -217,7 +234,7 @@ export function useWorkspace() {
     mode: "ai" | "document",
     conversationId?: string,
   ): Promise<Consultation> {
-    if (!API_MODE) throw new Error("El chat necesita el servidor y el modelo de IA local. Inicia la aplicación con cuentas.");
+    if (!API_MODE) throw new Error("El chat necesita el servidor y una conexión de IA. Inicia la aplicación con cuentas.");
     const result = await api.consult(caseId, text, docs, mode, conversationId);
     setData((p) => ({ ...p, consultations: [result, ...p.consultations] }));
     return result;
@@ -333,6 +350,7 @@ export function useWorkspace() {
     saveCase,
     exportWorkspace,
     saveDocument,
+    uploadDocument,
     saveDraft,
     getDraftVersions: (draftId: string) => API_MODE ? api.draftVersions(draftId) : Promise.resolve(demoVersions.current[draftId] ?? []),
     generateDraft,

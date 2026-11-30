@@ -50,6 +50,39 @@ def test_session_csrf_logout_and_origin():
         assert c.get('/api/workspace').status_code == 401
 
 
+def test_login_accepts_existing_password_without_registration_length_rule():
+    from app.main import SessionLocal, UserRow, hasher
+    with TestClient(app) as c:
+        with SessionLocal() as db:
+            db.add(UserRow(id=str(uuid4()), name='Cuenta anterior', email='legacy@example.com',
+                           password_hash=hasher.hash('Vieja123')))
+            db.commit()
+        wrong = c.post('/api/auth/login', json={'email': 'legacy@example.com', 'password': 'otra'})
+        assert wrong.status_code == 401
+        assert wrong.json()['detail'] == 'Correo o contraseña incorrectos.'
+        result = c.post('/api/auth/login', json={'email': 'legacy@example.com', 'password': 'Vieja123'})
+        assert result.status_code == 200
+        assert c.get('/api/workspace').status_code == 200
+        registration = c.post('/api/auth/register', json={
+            'name': 'Nueva', 'email': 'new@example.com', 'password': 'Vieja123'})
+        assert registration.status_code == 422
+        assert '12 caracteres' in registration.json()['detail']
+
+
+@pytest.mark.parametrize('path, body, expected', [
+    ('login', {'email': 'correo-invalido', 'password': 'ClavePrivada123!'}, 'correo electrónico válido'),
+    ('login', {'email': 'ana@example.com', 'password': ''}, 'Escribe tu contraseña'),
+    ('register', {'name': 'Ana', 'email': 'ana@example.com', 'password': 'Secreto'}, '12 caracteres'),
+])
+def test_auth_validation_is_readable_and_does_not_echo_password(path, body, expected):
+    with TestClient(app) as c:
+        result = c.post(f'/api/auth/{path}', json=body)
+        assert result.status_code == 422
+        assert expected in result.json()['detail']
+        if body['password']:
+            assert body['password'] not in result.text
+
+
 def test_private_resource_isolation():
     with TestClient(app) as a, TestClient(app) as b:
         ah = account(a, 'Ana'); bh = account(b, 'Beto')
@@ -235,3 +268,34 @@ def test_chat_history_is_private_bounded_and_optional_case(monkeypatch):
         assert len(a.get('/api/workspace').json()['cases']) == 0
         case = create_case(a, ah); doc = create_document(a, ah, case)
         assert a.post('/api/consultations', json={**payload, 'document_ids': [doc['id']]}, headers=ah).status_code == 404
+
+
+def test_binary_upload_is_authenticated_private_bounded_and_queryable(monkeypatch):
+    from test_documents import pdf_bytes, docx_bytes
+    from app import legal
+    from app.documents import MAX_FILE_BYTES
+    with TestClient(app) as a, TestClient(app) as b:
+        ah = account(a, 'UploadAna'); bh = account(b, 'UploadBeto')
+        case = create_case(a, ah)
+        url = f'/api/cases/{case["id"]}/documents/upload?name=contrato.pdf'
+        assert a.post(url, content=pdf_bytes()).status_code == 403
+        assert b.post(url, content=pdf_bytes(), headers=bh).status_code == 404
+        result = a.post(url, content=pdf_bytes(), headers=ah)
+        assert result.status_code == 201, result.text
+        document = result.json()
+        assert document['format'] == 'pdf'
+        assert b.get('/api/workspace').json()['documents'] == []
+        monkeypatch.setattr(legal, 'generate_json', lambda *a: (
+            legal.ConsultationOutput(answer='El pago está pendiente de acuerdo.', cited_passage_ids=['p1'], limitations=[], out_of_scope=False), {'provider': 'test', 'model': 'test'}))
+        answer = a.post('/api/consultations', headers=ah, json={'case_id': case['id'], 'question': '¿Qué dice del pago?', 'document_ids': [document['id']]}).json()
+        assert answer['citations'][0]['locator'] == 'Página 1'
+        assert any('Sin texto extraíble' in warning for warning in answer['limitations'])
+        word = a.post(url.replace('contrato.pdf', 'acuerdo.docx'), content=docx_bytes(), headers=ah)
+        assert word.status_code == 201
+        assert 'Pago pendiente' in word.json()['text']
+        oversized = a.post(url, content=iter([b'x' * (MAX_FILE_BYTES + 1)]), headers=ah)
+        assert oversized.status_code == 413
+        assert a.post(url, content=b'bad file', headers=ah).status_code == 415
+        assert len(a.get('/api/workspace').json()['documents']) == 2
+        assert a.delete(f'/api/documents/{document["id"]}', headers=ah).status_code == 204
+        assert a.get('/api/workspace').json()['consultations'] == []
