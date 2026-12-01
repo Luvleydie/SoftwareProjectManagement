@@ -25,7 +25,7 @@ function status(provider: ServiceHealth["ai"]["provider"]): ServiceHealth {
 function chat(health: ServiceHealth | null) {
   return renderToStaticMarkup(<ConsultationView data={workspace} selectedCase="" setSelectedCase={noop}
     question="¿Qué necesito?" setQuestion={noop} onSubmit={async () => { throw new Error("No debe enviarse"); }}
-    onCreateCase={noop} notify={noop} health={health} />);
+    onUpload={async () => { throw new Error("Sin archivo"); }} onCreateCase={noop} notify={noop} health={health} />);
 }
 
 describe("Consentimiento según el proveedor real", () => {

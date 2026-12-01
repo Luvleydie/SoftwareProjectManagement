@@ -403,3 +403,17 @@ blockquote { background: #fcf5e4; border-left-color: #bd963b; }
   .vector-index-heading { flex-direction: column; gap: 14px; }
   .vector-document-status li { align-items: flex-start; flex-direction: column; gap: 7px; }
 }
+.example-comparison {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  text-align: left;
+  font-size: .84rem;
+}
+.example-comparison :is(th, td) {
+  padding: 6px 8px;
+  border-bottom: 1px solid #ddcfb5;
+  overflow-wrap: anywhere;
+}
+.example-comparison thead { color: #665744; }
+.example-comparison td:first-of-type { color: #8b2928; font-weight: 650; }

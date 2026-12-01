@@ -104,3 +104,22 @@ def test_gemini_requires_named_cloud_consent_before_generation(monkeypatch):
         response = a.post('/api/consultations', json={'question': 'CURP'}, headers=headers)
         assert response.status_code == 422
         assert 'Gemini (Google)' in response.json()['detail']
+
+
+@pytest.mark.parametrize('extension', ['pdf', 'docx', 'txt'])
+def test_chat_binary_upload_uses_private_validated_import(extension):
+    with TestClient(main.app) as owner, TestClient(main.app) as stranger:
+        headers, other_headers = account(owner, 'Adjunto'), account(stranger, 'Otro')
+        case = create_case(owner, headers)
+        url = f'/api/cases/{case["id"]}/documents/upload?name=ficha.{extension}'
+        raw = b'Folio de prueba ABC-123.' if extension == 'txt' else sample(extension)
+        assert owner.post(url, content=raw).status_code == 403
+        assert stranger.post(url, content=raw, headers=other_headers).status_code == 404
+        response = owner.post(url, content=raw, headers=headers)
+        assert response.status_code == 201, response.text
+        document = response.json()
+        assert document['format'] == extension and document['sections']
+        assert owner.get(f"/api/documents/{document['id']}/file").content == raw
+        assert stranger.get(f"/api/documents/{document['id']}/file").status_code == 404
+        details = owner.get(f"/api/pipeline/documents/{document['id']}").json()
+        assert details['steps'][0]['step'] == 'validate'

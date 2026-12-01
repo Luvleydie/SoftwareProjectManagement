@@ -13,7 +13,7 @@ import {
   UserRound,
   History,
 } from "lucide-react";
-import { API_MODE } from "./api";
+import { API_MODE, api } from "./api";
 import { useWorkspace } from "./useWorkspace";
 import CaseForm from "./CaseForm";
 import ConsultationView from "./ConsultationView";
@@ -176,6 +176,7 @@ export default function App() {
               question={w.question}
               setQuestion={w.setQuestion}
               onSubmit={w.submitQuery}
+              onUpload={async (file, caseId) => { const saved = await api.uploadDocument(file, caseId); await w.refreshWorkspace(); return saved; }}
               onCreateCase={w.createCase}
               notify={w.notify}
               health={w.health}

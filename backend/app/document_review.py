@@ -120,17 +120,22 @@ def compare_document(document: dict, profile: dict, peers: list[dict] | None = N
             for field, label in [('full_name', 'nombre'), ('curp', 'CURP'), ('birth_date', 'fecha de nacimiento')]:
                 extracted, expected = scan.get(field, ''), profile.get(field, '')
                 if extracted and expected and comparable(extracted) != comparable(expected):
+                    subject = 'El nombre leído' if field == 'full_name' else f'La {label} leída'
                     if practice:
-                        add(f'PROFILE_{field.upper()}', f'El {label} leído no coincide con la referencia de práctica. Comprueba el campo señalado.')
+                        add(f'PROFILE_{field.upper()}', f'{subject} no coincide con la referencia de práctica. Comprueba el campo señalado.')
                     else:
-                        add(f'PROFILE_{field.upper()}', f'El {label} leído no coincide con Mi perfil. Revisa ambos datos antes de presentar el trámite.')
+                        add(f'PROFILE_{field.upper()}', f'{subject} no coincide con Mi perfil. Revisa ambos datos antes de presentar el trámite.')
             for peer in peers or []:
                 other = peer.get('scan') or {}
-                if peer['id'] == document['id'] or peer.get('kind') not in identity_kinds or not other.get('readable'):
+                if peer.get('example') or peer['id'] == document['id'] or peer.get('kind') not in identity_kinds or not other.get('readable'):
                     continue
                 for field, label in [('full_name', 'nombre'), ('curp', 'CURP'), ('birth_date', 'fecha de nacimiento')]:
                     if scan.get(field) and other.get(field) and comparable(scan[field]) != comparable(other[field]):
                         add(f'CROSS_{field.upper()}', f'El {label} difiere de otro documento del expediente. Confirma cuál dato es correcto.')
+            if practice:
+                for field, label in [('curp', 'CURP'), ('birth_date', 'fecha de nacimiento'), ('expiry_date', 'vigencia')]:
+                    if not scan.get(field):
+                        add(f'MISSING_{field.upper()}', f'Falta una lectura de {label} para completar el ejercicio.')
             if document.get('kind') == 'curp' and not scan.get('curp'):
                 add('MISSING_CURP', 'No se pudo leer la CURP de la constancia.')
         if scan.get('curp') and not re.fullmatch(r'[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d', scan['curp'].upper()):

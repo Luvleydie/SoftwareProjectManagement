@@ -73,21 +73,28 @@ def create_examples(body: ExampleInput, auth=Depends(identity), db=Depends(db_se
     existing = next((row for row in db.scalars(select(Artifact).where(
         Artifact.owner_id == user.id, Artifact.kind == 'cases').with_for_update()) if row.data.get('example_kit') == KIT_VERSION), None)
     if existing:
-        docs = [row.data for row in db.scalars(select(Artifact).where(
-            Artifact.owner_id == user.id, Artifact.case_id == existing.id, Artifact.kind == 'documents').with_for_update())]
-        return {'case_id': existing.id, 'case': existing.data, 'documents': docs,
-                'reference_profile': existing.data['example_profile'], 'created': False}
-    case_id = str(uuid4())
-    case = {'id': case_id, 'name': 'Práctica de revisión de documentos', 'country': 'México',
-            'region': 'Durango', 'locality': 'Durango', 'date': date.today().isoformat(),
-            'matter': 'Práctica con datos ficticios', 'context': 'Tres ejercicios independientes de lectura. Todos son ficticios y sin validez legal.',
-            'status': 'En preparación', 'procedure_id': None, 'example_kit': KIT_VERSION,
-            'example_profile': dict(REFERENCE_PROFILE)}
-    db.add(Artifact(id=case_id, case_id=case_id, owner_id=user.id, kind='cases', data=case))
+        case_id, case = existing.id, existing.data
+        rows = db.scalars(select(Artifact).where(
+            Artifact.owner_id == user.id, Artifact.case_id == case_id, Artifact.kind == 'documents').with_for_update())
+        by_scenario = {row.data['example']['scenario']: row.data for row in rows if row.data.get('example')}
+    else:
+        by_scenario = {}
+        case_id = str(uuid4())
+        case = {'id': case_id, 'name': 'Práctica de revisión de documentos', 'country': 'México',
+                'region': 'Durango', 'locality': 'Durango', 'date': date.today().isoformat(),
+                'matter': 'Práctica con datos ficticios', 'context': 'Tres ejercicios independientes de lectura. Todos son ficticios y sin validez legal.',
+                'status': 'En preparación', 'procedure_id': None, 'example_kit': KIT_VERSION,
+                'example_profile': dict(REFERENCE_PROFILE)}
+        db.add(Artifact(id=case_id, case_id=case_id, owner_id=user.id, kind='cases', data=case))
     now = datetime.now(timezone.utc).isoformat()
     documents = []
     from .document_review import compare_document
+    added = 0
     for index, example in enumerate(EXAMPLES, 1):
+        if example['scenario'] in by_scenario:
+            documents.append(by_scenario[example['scenario']])
+            continue
+        added += 1
         content = make_example_image(example['scenario'])
         document_id = str(uuid4())
         data = {'id': document_id, 'case_id': case_id, 'name': f'ejemplo-{index}-{example["scenario"]}.jpg',
@@ -99,7 +106,9 @@ def create_examples(body: ExampleInput, auth=Depends(identity), db=Depends(db_se
         db.add(DocumentFile(document_id=document_id, case_id=case_id, owner_id=user.id,
                             mime_type='image/jpeg', content=content))
         documents.append(data)
-    record_activity(db, user.id, 'examples.created', 'Añadiste tres documentos ficticios de práctica, todavía sin lectura de IA.', case_id)
+    if added:
+        record_activity(db, user.id, 'examples.created' if not existing else 'examples.restored',
+                        f'Se añadieron {added} documentos ficticios de práctica pendientes de lectura.', case_id)
     db.commit()
     return {'case_id': case_id, 'case': case, 'documents': documents,
-            'reference_profile': dict(REFERENCE_PROFILE), 'created': True}
+            'reference_profile': dict(REFERENCE_PROFILE), 'created': existing is None}

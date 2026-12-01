@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { Consultation, ServiceHealth, Workspace } from "./types";
+import type { Consultation, Document as PrivateDocument, ServiceHealth, Workspace } from "./types";
 import { downloadText, id } from "./domain";
 import { API_MODE } from "./api";
 import { aiProviderLabel, isCloudAI, isKnownAI } from "./aiProvider";
 import RequestProgress from "./RequestProgress";
-import { Scale } from "lucide-react";
+import { Scale, Paperclip } from "lucide-react";
 
 type Props = {
   data: Workspace;
@@ -13,16 +13,20 @@ type Props = {
   question: string;
   setQuestion: (value: string) => void;
   onSubmit: (question: string, caseId: string, docs: string[], mode: "ai" | "document", conversationId?: string, consent?: boolean) => Promise<Consultation>;
+  onUpload: (file: File, caseId: string) => Promise<PrivateDocument>;
   onCreateCase: () => void;
   notify: (message: string) => void;
   health: ServiceHealth | null;
 };
 
-export default function ConsultationView({ data, selectedCase, setSelectedCase, question, setQuestion, onSubmit, health }: Props) {
+export default function ConsultationView({ data, selectedCase, setSelectedCase, question, setQuestion, onSubmit, onUpload, health, notify }: Props) {
   const [conversation, setConversation] = useState(() => selectedCase ? id() : data.consultations.find(c => c.generation)?.conversation_id || id());
   const [caseId, setCaseId] = useState(() => selectedCase || data.consultations.find(c => c.conversation_id === conversation)?.case_id || "");
   const [documents, setDocuments] = useState<string[]>(() => data.consultations.find(c => c.conversation_id === conversation)?.input_document_ids || []);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const locked = busy || uploading;
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const [consent, setConsent] = useState(false);
@@ -38,7 +42,7 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages.length, busy]);
   async function submit() {
     const text = question.trim();
-    if (!text || busy || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)) return;
+    if (!text || locked || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)) return;
     setBusy(true); setPending(text); setError(""); setQuestion("");
     try {
       await onSubmit(text, caseId, documents.filter(docId => data.documents.some(d => d.id === docId && d.case_id === caseId)), "ai", conversation, consent);
@@ -48,12 +52,28 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
       setBusy(false); setPending(""); input.current?.focus();
     }
   }
+  async function attach(file?: File) {
+    if (!file || !caseId || locked) return;
+    setUploading(true);
+    setError("");
+    try {
+      const saved = await onUpload(file, caseId);
+      setDocuments(previous => [...previous, saved.id]);
+      setConsent(false);
+      notify("Documento adjuntado y seleccionado.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
   return <div className="chat-layout">
     <aside className="chat-history" aria-label="Conversaciones">
-      <button className="button secondary" disabled={busy} onClick={() => { setConversation(id()); setCaseId(""); setDocuments([]); setQuestion(""); setError(""); input.current?.focus(); }}>Nuevo chat</button>
+      <button className="button secondary" disabled={locked} onClick={() => { setConversation(id()); setCaseId(""); setDocuments([]); setQuestion(""); setError(""); input.current?.focus(); }}>Nuevo chat</button>
       <h2>Conversaciones</h2>
       {!threads.length && <p>Aquí se guardarán tus chats.</p>}
-      {threads.map(([threadId, first]) => <button key={threadId} disabled={busy} className={conversation === threadId ? "selected" : ""} aria-current={conversation === threadId ? "true" : undefined} onClick={() => { setConversation(threadId); setCaseId(first.case_id); setDocuments(first.input_document_ids || []); setQuestion(""); setError(""); }}>{first.question}</button>)}
+      {threads.map(([threadId, first]) => <button key={threadId} disabled={locked} className={conversation === threadId ? "selected" : ""} aria-current={conversation === threadId ? "true" : undefined} onClick={() => { setConversation(threadId); setCaseId(first.case_id); setDocuments(first.input_document_ids || []); setQuestion(""); setError(""); }}>{first.question}</button>)}
     </aside>
     <section className="chat-main" aria-label="Chat con juridIA">
       <div className="chat-status" role="status">{!API_MODE ? "El chat requiere la aplicación con cuentas e IA." : providerReady && health?.generation_enabled ? `${aiProviderLabel(provider)} · ${health.ai.model}` : "IA no disponible. Comprueba la conexión en Configuración; se admite Gemini u OpenAI."}
@@ -79,14 +99,18 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
       </div>
       <form className="chat-composer" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <details className="chat-context"><summary>Contexto y documentos (opcional)</summary>
-          <label className="field">Expediente de trabajo<select value={caseId} disabled={busy || messages.length > 0} onChange={e => { setCaseId(e.target.value); setDocuments([]); }}><option value="">Sin expediente</option>{data.cases.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <label className="field">Expediente de trabajo<select value={caseId} disabled={locked || messages.length > 0} onChange={e => { setCaseId(e.target.value); setDocuments([]); }}><option value="">Sin expediente</option>{data.cases.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           {messages.length > 0 && <p className="small">Para cambiar de expediente, inicia un nuevo chat.</p>}
-          {data.documents.filter(d => d.case_id === caseId).map(d => <label className="chat-document" key={d.id}><input type="checkbox" disabled={busy} checked={documents.includes(d.id)} onChange={e => setDocuments(e.target.checked ? [...documents, d.id] : documents.filter(value => value !== d.id))} /> {d.name}</label>)}
+          {data.documents.filter(d => d.case_id === caseId).map(d => <label className="chat-document" key={d.id}><input type="checkbox" disabled={locked} checked={documents.includes(d.id)} onChange={e => setDocuments(e.target.checked ? [...documents, d.id] : documents.filter(value => value !== d.id))} /> {d.name}</label>)}
+          {caseId && API_MODE && <>
+            <button type="button" className="button secondary" disabled={locked} onClick={() => fileInput.current?.click()}><Paperclip size={16} />{uploading ? "Leyendo archivo…" : "Adjuntar documento"}</button>
+            <input type="file" ref={fileInput} hidden aria-label="Adjuntar archivo al chat" accept=".pdf,.docx,.txt" onChange={e => void attach(e.target.files?.[0])} />
+          </>}
         </details>
         <label htmlFor="chat-question">Mensaje</label>
-        <textarea ref={input} id="chat-question" value={question} maxLength={4000} disabled={busy} onChange={e => setQuestion(e.target.value)} placeholder="Escribe a juridIA…" rows={3} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} />
-        {cloud && <label className="consent-field"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar a {aiProviderLabel(provider)} mis mensajes, el contexto del expediente, los fragmentos seleccionados y el historial reciente de esta conversación.</span></label>}
-        <div className="chat-send"><span>Enter para enviar · Mayús + Enter para nueva línea</span><button className="button primary" disabled={busy || !question.trim() || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)}>{busy ? "Respondiendo…" : "Enviar"}</button></div>
+        <textarea ref={input} id="chat-question" value={question} maxLength={4000} disabled={locked} onChange={e => setQuestion(e.target.value)} placeholder="Escribe a juridIA…" rows={3} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} />
+        {cloud && <label className="consent-field"><input type="checkbox" checked={consent} disabled={locked} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar a {aiProviderLabel(provider)} mis mensajes, el contexto del expediente, los fragmentos seleccionados y el historial reciente de esta conversación.</span></label>}
+        <div className="chat-send"><span>Enter para enviar · Mayús + Enter para nueva línea</span><button className="button primary" disabled={locked || !question.trim() || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)}>{busy ? "Respondiendo…" : "Enviar"}</button></div>
         {error && <p className="form-error" role="alert">{error} Tu mensaje está listo para reintentar.</p>}
         <p className="chat-disclaimer">La IA puede equivocarse. Utiliza un catálogo limitado de fuentes mexicanas; comprueba las referencias y consulta a un profesional antes de tomar una decisión.</p>
       </form>

@@ -102,7 +102,9 @@ def profile_data(db, user):
     return dict(row.data) if row else ProfileInput().model_dump()
 
 
-def comparison_profile(db, user, case_id):
+def comparison_profile(db, user, case_id, document):
+    if not document.get('example'):
+        return profile_data(db, user)
     case = owned(db, case_id, user.id, 'cases')
     if case.data.get('example_kit') and case.data.get('example_profile'):
         return dict(case.data['example_profile'])
@@ -147,16 +149,15 @@ def refresh_case_reviews(db, user, case_id, replacement=None):
     documents = [dict(row.data) for row in rows if not replacement or row.id != replacement['id']]
     if replacement:
         documents.append(replacement)
-    profile = comparison_profile(db, user, case_id)
     for row in rows:
         if 'scan' in row.data and (not replacement or row.id != replacement['id']):
-            review = compare_document(row.data, profile, documents)
+            review = compare_document(row.data, comparison_profile(db, user, case_id, row.data), documents)
             changed = review['issues'] != (row.data.get('review') or {}).get('issues')
             row.data = {**row.data, 'review': review}
             if changed:
                 record_document_review(db, user.id, row.data, 'compare')
     if replacement:
-        replacement['review'] = compare_document(replacement, profile, documents)
+        replacement['review'] = compare_document(replacement, comparison_profile(db, user, case_id, replacement), documents)
 
 
 @router.get('/procedures')
@@ -290,6 +291,8 @@ def correct_extraction(document_id: UUID, body: ExtractionInput, auth=Depends(id
     if not document:
         raise HTTPException(404, 'Documento no disponible.')
     previous = dict(document.data)
+    # Locators from automatic extraction no longer apply to an edited transcription.
+    previous.pop('sections', None)
     if previous.get('extraction_revision', 0) != body.expected_revision:
         raise HTTPException(409, 'La lectura cambió. Cierra el documento y ábrelo de nuevo antes de corregir.')
     if body.fields is not None and not previous.get('scan'):
@@ -327,7 +330,7 @@ def check_document(document_id: UUID, auth=Depends(identity), db=Depends(db_sess
     if not row:
         raise HTTPException(404, 'Documento no disponible.')
     data = dict(row.data)
-    data['review'] = compare_document(data, comparison_profile(db, auth[0], row.case_id), document_peers(db, auth[0].id, row.case_id))
+    data['review'] = compare_document(data, comparison_profile(db, auth[0], row.case_id, data), document_peers(db, auth[0].id, row.case_id))
     record_document_review(db, auth[0].id, data, 'compare')
     return save_artifact(db, data, auth[0], 'documents')
 
@@ -337,10 +340,10 @@ def checklist(case_id: UUID, auth=Depends(identity), db=Depends(db_session)):
     case = owned(db, str(case_id), auth[0].id, 'cases')
     procedure = get_procedure(case.data.get('procedure_id'))
     documents = document_peers(db, auth[0].id, str(case_id))
-    data = comparison_profile(db, auth[0], str(case_id))
+    data = profile_data(db, auth[0])
     items = []
     for requirement in (procedure or {}).get('requirements', []):
-        matching = [d for d in documents if d.get('kind') in requirement['accepted_kinds']]
+        matching = [d for d in documents if not d.get('example') and d.get('kind') in requirement['accepted_kinds']]
         # Kind selected by the user is insufficient: a readable consistent scan is needed.
         clean = [d for d in matching if compare_document(d, data, documents)['status'] == 'observed']
         status = 'provided' if clean else 'needs_review' if matching else 'missing'

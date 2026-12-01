@@ -8,11 +8,17 @@ import { DocumentReviewDialog } from "./AccountWorkflows";
 import RequestProgress from "./RequestProgress";
 
 const names = { matching: "Datos coincidentes", mismatch: "Datos diferentes", expired: "Vigencia vencida" };
+const comparisonFields = [
+  { code: "PROFILE_FULL_NAME", key: "full_name", label: "Nombre" },
+  { code: "PROFILE_CURP", key: "curp", label: "CURP" },
+  { code: "PROFILE_BIRTH_DATE", key: "birth_date", label: "Nacimiento" },
+] as const;
 
 export function exampleResult(document: Document) {
   if (document.scan_error) return { label: "Lectura pendiente", tone: "warning" };
   if (!document.scan) return { label: "Sin analizar", tone: "pending" };
-  return document.review?.status === "observed"
+  const warnings = document.review?.issues.filter(issue => issue.severity === "warning" && !issue.code.startsWith("SCAN_WARNING_"));
+  return document.scan.readable && warnings?.length === 0
     ? { label: "Sin diferencias detectadas", tone: "clear" }
     : { label: "Hay observaciones", tone: "warning" };
 }
@@ -74,18 +80,24 @@ export default function ExampleDocuments({ health, onClose, onChanged }: {
   }
 
   return <Modal title="Documentos de práctica" onClose={() => { if (!loading && !busy) onClose(); }} wide>
-    <p className="form-intro">Tres documentos ficticios para probar la revisión. Se comparan con un titular de ejemplo; tu perfil permanece igual.</p>
+    <p className="form-intro">Compara las tres imágenes ficticias con los datos de este titular.</p>
     {loading && <p role="status"><LoaderCircle size={17} className="is-spinning" /> Preparando documentos de ejemplo…</p>}
     {kit && <>
       <div className="example-reference"><FlaskConical size={21} /><div><strong>Titular de referencia</strong><span>{kit.reference_profile.full_name} · {kit.reference_profile.curp}</span><span>Nacimiento: {kit.reference_profile.birth_date}</span></div><span className="example-stamp">SIN VALIDEZ LEGAL</span></div>
       <div className="example-documents">{kit.documents.map(document => {
         const result = exampleResult(document);
         const issues = document.review?.issues.filter(issue => issue.severity === "warning") || [];
+        const differences = comparisonFields.filter(field => issues.some(issue => issue.code === field.code));
+        const remaining = issues.filter(issue => !differences.some(field => field.code === issue.code));
         return <article className={`example-document-card ${result.tone}`} key={document.id}>
           <img src={`/api/documents/${document.id}/file`} alt={`Documento ficticio: ${document.example ? names[document.example.scenario] : document.name}`} />
           <div><h3>{document.example ? names[document.example.scenario] : document.name}</h3><p className="small muted">Esperado: {document.example?.expected || "Revisar datos"}</p>
             <span className={`review-badge ${result.tone}`}>{result.tone === "clear" ? <FileCheck2 size={15} /> : result.tone === "warning" ? <FileWarning size={15} /> : null}{result.label}</span>
-            {!!issues.length && <ul className="example-issues">{issues.map(issue => <li key={issue.code}>{issue.message}</li>)}</ul>}
+            {!!differences.length && <table className="example-comparison" aria-label="Diferencias encontradas">
+              <thead><tr><th>Campo</th><th>Leído</th><th>Referencia</th></tr></thead>
+              <tbody>{differences.map(field => <tr key={field.key}><th scope="row">{field.label}</th><td>{document.scan?.[field.key]}</td><td>{kit.reference_profile[field.key]}</td></tr>)}</tbody>
+            </table>}
+            {!!remaining.length && <ul className="example-issues">{remaining.map(issue => <li key={issue.code}>{issue.code === "EXPIRED" && document.scan?.expiry_date ? `Venció el ${document.scan.expiry_date}.` : issue.message}</li>)}</ul>}
             <button className="button secondary" disabled={busy} onClick={() => setOpened(document)}>Revisar documento</button>
           </div>
         </article>;

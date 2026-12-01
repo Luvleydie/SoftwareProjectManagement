@@ -119,7 +119,9 @@ def sanitize_node(state: PipelineState) -> dict:
 
     # 3. Tipo real
     try:
-        detected_mime = _detect_mime(content, filename)
+        detected_mime = state.get('detected_mime') if state.get('mime_validated') else None
+        if not detected_mime:
+            detected_mime = _detect_mime(content, filename)
     except ValueError as exc:
         return _fail(str(exc), 'UNKNOWN_TYPE')
 

@@ -103,13 +103,15 @@ def test_private_vault_sanitizes_files_and_separates_accounts(monkeypatch):
         assert b.get('/api/profile').json()['full_name'] == ''
         assert b.get('/api/workspace').json()['documents'] == []
         assert b.get('/api/history').json() == []
-        assert len(a.get('/api/history').json()) == 3
+        assert {entry['action'] for entry in a.get('/api/history').json()} == {
+            'cases.created', 'profile.updated', 'documents.created', 'document.review.scan'}
         workspace = a.get('/api/workspace').json()
         assert workspace['documents'][0]['scan']['full_name'] == 'Ana López García'
         assert 'image_data' not in workspace['documents'][0]
         export = a.get('/api/workspace/export').json()
         assert export['profile']['full_name'] == 'Ana López García'
-        assert len(export['history']) == 3
+        assert export['history'] == a.get('/api/history').json()
+        assert len(export['document_reviews']) == 1
 
 
 def test_consent_csrf_and_valid_image_are_required(monkeypatch):

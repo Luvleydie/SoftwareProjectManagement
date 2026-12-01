@@ -2,7 +2,7 @@ import { useEffect, useRef, useId } from "react";
 import type { ReactNode } from "react";
 import { X, FolderOpen, ShieldCheck, Search } from "lucide-react";
 import type { Case } from "./types";
-import { DISCLAIMER, dateLabel } from "./domain";
+import { dateLabel } from "./domain";
 
 export function Modal({
   title,
@@ -73,7 +73,7 @@ export function Notice({ children }: { children?: ReactNode }) {
   return (
     <div className="notice">
       <ShieldCheck size={18} />
-      <p>{children ?? DISCLAIMER}</p>
+      <p>{children ?? "Orientación preliminar. Revisa el contenido con un profesional antes de usarlo."}</p>
     </div>
   );
 }

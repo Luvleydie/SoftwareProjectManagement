@@ -1,5 +1,25 @@
 # Verificación de la integración
 
+## Integración del 1 de diciembre de 2026
+
+Se incorporaron los tres cambios de main hasta e56cedf. La validación previa de archivos, sus metadatos y el adjunto del chat utilizan la misma ingesta privada. La aplicación guarda los vectores en el MySQL de XAMPP. El módulo adicional de PostgreSQL/pgvector del repositorio está disponible por separado.
+
+### Prueba con el proveedor real
+
+Se crearon una cuenta y expedientes temporales en la aplicación en ejecución. Gemini leyó el contenido de cada imagen con la referencia del ejercicio y la aplicación registró una revisión por documento. El perfil conservó sus valores iniciales.
+
+| Imagen | Resultado observado | Tiempo completo |
+| --- | --- | ---: |
+| Datos coincidentes | Nombre, CURP y nacimiento coincidieron. Gemini añadió una observación de lectura. | 2.75 s |
+| Nombre y CURP diferentes | La comparación señaló ambos campos y registró una observación de lectura adicional. | 3.38 s |
+| Vigencia vencida | La comparación marcó la vigencia vencida. | 2.16 s |
+
+El chat con un documento sintético indexado obtuvo una cita privada y devolvió el folio solicitado en 4.78 s. La generación utilizó `gemini-3.5-flash-lite` con recuperación vectorial de 768 dimensiones. Los tiempos corresponden a estas solicitudes. La comprobación eliminó únicamente la cuenta y los datos creados para la prueba.
+
+Pasaron las 132 pruebas del backend, las 12 del frontend y los 17 recorridos del navegador. La compilación de producción terminó correctamente. Estas pruebas usan datos aislados. Las capturas del manual proceden de esos recorridos con IA simulada. Para reproducir las lecturas reales, abre **Documentos → Probar con ejemplos**, autoriza al proveedor, analiza las imágenes y abre el historial de cada documento.
+
+## Verificaciones anteriores
+
 ## Verificación actual · 27 de noviembre de 2026
 
 Se mantuvo la base de `origin/main` 3b7526e, confirmada con fetch. No se descartaron cambios locales ni se publicó al repositorio remoto.

@@ -1,21 +1,24 @@
-# Better Call Saul · juridIA México
+# juridIA México · Better Call Saul
 
-Aplicación local React + TypeScript + FastAPI, actualizada sobre `origin/main` **3b7526e** del [repositorio original](https://github.com/Luvleydie/SoftwareProjectManagement/commit/3b7526e). Integra perfiles, trámites mexicanos, fotos, PDF/DOCX/TXT, historial privado y una interfaz inspirada en Better Call Saul.
+juridIA ayuda a preparar tres trámites mexicanos: corrección de CURP, copia del acta de nacimiento y queja individual ante PROFECO. Cada cuenta guarda sus expedientes, documentos, consultas y revisiones en MySQL de XAMPP. La interfaz utiliza React y la API, FastAPI.
 
-**Configuración actual, 27 de noviembre de 2026:** Gemini por API (`gemini-3.5-flash-lite`) y embeddings `gemini-embedding-001` de **768 dimensiones**, almacenados en MySQL de XAMPP. La API y el arranque admiten exclusivamente Gemini u OpenAI. Ollama se rechaza incluso al arrancar uvicorn directamente; el instalador antiguo ya no descarga modelos locales.
+Esta versión integra los cambios de ingesta, validación de archivos y recuperación de [e56cedf](https://github.com/Luvleydie/SoftwareProjectManagement/commit/e56cedf). Puedes adjuntar PDF, DOCX o TXT al chat de un expediente, tomar una foto, revisar los campos leídos y contrastarlos con los datos de su titular.
 
-Actualización: corrección manual de lecturas conservando el original, pendientes privados con fecha por expediente y editor de borradores que permanece abierto al guardar. El frontend añade el coche amarillo, el paisaje del desierto y la tarjeta de Saul, con menos texto decorativo. **119 pruebas de backend, 12 de frontend y 14 recorridos de navegador aprobados.** La comprobación real sobre MySQL y Gemini del 27 de noviembre respondió en **3010 ms** con recuperación vectorial y una cita privada validada.
+## Probar los documentos de ejemplo
 
-Manual ilustrado de 14 páginas: [PDF](frontend/public/manual/Manual-de-usuario-juridIA.pdf) y [Word editable](frontend/public/manual/Manual-de-usuario-juridIA.docx). También disponible desde **Configuración → Manual de usuario**. Sus capturas utilizan datos ficticios y un proveedor simulado; las comprobaciones reales de IA se documentan por separado.
+1. Inicia sesión y abre **Documentos → Probar con ejemplos**. Aparecerán tres imágenes ficticias y su titular de referencia.
+2. Autoriza el envío al proveedor indicado y pulsa **Analizar ejemplos con IA**. La primera imagen tiene los datos de referencia, la segunda cambia el nombre y la CURP y la tercera tiene la vigencia vencida.
+3. Selecciona **Revisar documento → Historial de revisiones** para consultar la lectura, sus campos y los avisos. **Historial** muestra también la actividad por expediente. Al volver a abrir la práctica se recuperan los resultados guardados.
 
-La prueba real completa con datos sintéticos verificó lectura de foto, diferencias con el perfil, vectorización, recuperación semántica y chat con citas privadas y oficiales. En la última prueba la foto tardó **13,1 s** y la consulta con recuperación **2,7 s**. La latencia depende del proveedor; el modelo anterior tuvo un timeout de 30 s y un error temporal 503, por lo que se seleccionó Flash Lite tras comprobar foto y chat reales. Consulta [la evidencia de verificación](Documentation/VERIFICACION-IMPLEMENTACION.md).
+El servidor de esta instalación utiliza Gemini Flash Lite y embeddings de 768 dimensiones. En la prueba con las tres imágenes, Gemini leyó las coincidencias y señaló ambas diferencias y la fecha vencida. Una consulta con recuperación vectorial devolvió una cita privada en 4.8 s. [Verificación de la integración](Documentation/VERIFICACION-IMPLEMENTACION.md).
+
+El manual ilustrado se abre desde **Configuración → Manual de usuario**. [Descargar PDF](frontend/public/manual/Manual-de-usuario-juridIA.pdf) · [Descargar Word editable](frontend/public/manual/Manual-de-usuario-juridIA.docx).
 
 ## Iniciar en Windows
 
-En este equipo, con MySQL de XAMPP encendido:
+Desde la carpeta del proyecto, con MySQL de XAMPP encendido, ejecuta el iniciador.
 
 ```powershell
-cd C:\Users\DiegoLopez\Desktop\bettercallsaul
 .\iniciar.cmd
 ```
 
@@ -25,7 +28,7 @@ Abre **http://127.0.0.1:5173/**. Para detener únicamente los procesos iniciados
 powershell -NoProfile -ExecutionPolicy Bypass -File .\detener.ps1
 ```
 
-`iniciar.cmd` ejecuta el script con su ruta completa y el Python de `backend/.venv`. No necesitas activar el entorno virtual ni cambiar permanentemente la política de PowerShell. El error `Unexpected token ')'` del terminal anterior venía de un paréntesis sobrante; usa el comando de arriba desde esta carpeta, no desde `Bautista`.
+`iniciar.cmd` ejecuta el script con su ruta completa y el Python de `backend/.venv`. No necesitas activar el entorno virtual ni cambiar permanentemente la política de PowerShell.
 
 Puertos: **MySQL 3306**, **frontend 5173**, **API 8000**. Apache conserva **80/443**; no hace falta copiar el proyecto a `htdocs`. API interactiva: http://127.0.0.1:8000/docs. Registros: `tmp/runtime/`. El script registra sus procesos para detenerlos sin afectar XAMPP.
 
@@ -94,7 +97,7 @@ cd backend
 cd ../frontend
 npm test
 npm run build
-# Con 8000 y 5173 libres; crea y elimina su propia base temporal:
+# La prueba del navegador utiliza puertos y una base temporales propios.
 node scripts/verify-mvp.mjs
 ```
 

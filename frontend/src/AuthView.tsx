@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ServiceHealth, User } from "./types";
-import { Eye, EyeOff, Scale } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { api } from "./api";
 import ServiceStatus from "./ServiceStatus";
 import SaulBrand from "./SaulBrand";
@@ -29,14 +29,11 @@ export default function AuthView({
   return (
     <main className="auth-page">
       <div className="auth-story">
-        <div className="auth-masthead"><span>EL DESPACHO ESTÁ ABIERTO</span><Scale size={24} aria-hidden="true" /></div>
         <a className="brand" href="/"><SaulBrand large /></a>
         <SaulScene />
-        <div className="auth-pitch"><span className="auth-stamp">EDICIÓN MÉXICO</span><h2>Tu expediente.<br /><em>Un paso a la vez.</em></h2></div>
         <p className="auth-inspiration">juridIA · Proyecto académico inspirado en Better Call Saul.<br />Orientación inicial sobre México. Sin afiliación con la serie.</p>
       </div>
       <div className="auth-form">
-        <span className="auth-ticket">ACCESO A TU EXPEDIENTE</span>
         <h1>
           {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
         </h1>
@@ -91,7 +88,7 @@ export default function AuthView({
               type={showPassword ? "text" : "password"}
               aria-label="Contraseña"
               required
-              minLength={12}
+              minLength={mode === "register" ? 12 : 1}
               maxLength={128}
               autoComplete={
                 mode === "login" ? "current-password" : "new-password"

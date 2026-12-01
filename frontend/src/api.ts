@@ -89,7 +89,7 @@ export const api = {
   ) {
     const result = await request<{ user: User; csrf: string }>(
       `/auth/${mode}`,
-      { method: "POST", body: JSON.stringify(values) },
+      { method: "POST", body: JSON.stringify({ ...values, name: values.name.trim(), email: values.email.trim() }) },
     );
     csrf = result.csrf;
     return result.user;
@@ -111,6 +111,10 @@ export const api = {
     request<Document>("/documents", {
       method: "POST",
       body: JSON.stringify(value),
+    }),
+  uploadDocument: (file: File, caseId: string) =>
+    request<Document>(`/cases/${caseId}/documents/upload?name=${encodeURIComponent(file.name)}`, {
+      method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" },
     }),
   deleteDocument: (docId: string) =>
     request<void>(`/documents/${docId}`, { method: "DELETE" }),

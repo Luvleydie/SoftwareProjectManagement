@@ -166,3 +166,23 @@ def test_review_history_is_deleted_with_document_or_case(monkeypatch):
             assert not list(db.scalars(select(DocumentReviewRow)))
             assert not list(db.scalars(select(DocumentFile)))
         assert client.get('/api/workspace/export').json()['document_reviews'] == []
+
+
+def test_reopening_practice_excludes_private_uploads_and_restores_only_missing_examples():
+    with TestClient(app) as client:
+        headers = account(client)
+        original = kit(client, headers)
+        first, second, third = original['documents']
+        private = {key: first[key] for key in ('case_id', 'size', 'created_at')}
+        from uuid import uuid4
+        private.update(id=str(uuid4()), name='privado.txt', text='Solo para mi expediente')
+        assert client.post('/api/documents', json=private, headers=headers).status_code == 201
+        assert client.delete(f"/api/documents/{second['id']}", headers=headers).status_code == 204
+        restored = kit(client, headers)
+        assert restored['created'] is False
+        assert restored['case_id'] == original['case_id']
+        ids = [doc['id'] for doc in restored['documents']]
+        assert ids[0] == first['id'] and ids[2] == third['id']
+        assert len(ids) == 3 and private['id'] not in ids and second['id'] not in ids
+        assert restored['documents'][1]['example']['scenario'] == 'mismatch'
+        assert [doc['id'] for doc in kit(client, headers)['documents']] == ids

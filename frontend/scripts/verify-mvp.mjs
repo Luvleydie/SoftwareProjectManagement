@@ -21,11 +21,14 @@ let page;
 let importedDocument;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function portIsFree(port) {
-  return new Promise(resolve => {
+async function availablePort() {
+  return new Promise((resolve, reject) => {
     const server = net.createServer();
-    server.once('error', () => resolve(false));
-    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
   });
 }
 
@@ -78,14 +81,18 @@ async function saveProfile(name = 'Ana López García') {
 
 try {
   await mkdir(out, { recursive: true });
-  assert.ok(await portIsFree(8000), 'Port 8000 is occupied; stop the existing app before running this isolated test.');
-  assert.ok(await portIsFree(5173), 'Port 5173 is occupied; stop the existing app before running this isolated test.');
+  const [apiPort, webPort] = await Promise.all([availablePort(), availablePort()]);
+  const apiBase = 'http://127.0.0.1:' + apiPort;
+  const webBase = 'http://127.0.0.1:' + webPort;
   const python = path.join(root, 'backend', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  const api = await launch('api', python, [path.join(root, 'backend/tests/browser_fixture.py'), '--database', database], path.join(root, 'backend'), { OPENAI_API_KEY: '', JURIDIA_AI_PROVIDER: 'openai' });
-  const health = await (await waitHttp('http://127.0.0.1:8000/api/health', api)).json();
+  const api = await launch('api', python, [path.join(root, 'backend/tests/browser_fixture.py'), '--database', database, '--port', String(apiPort), '--origin', webBase], path.join(root, 'backend'), { OPENAI_API_KEY: '', JURIDIA_AI_PROVIDER: 'openai' });
+  const health = await (await waitHttp(apiBase + '/api/health', api)).json();
   assert.equal(health.ai.model, 'prueba-mock-sin-red', 'Refusing to test against a non-fixture server.');
-  const web = await launch('web', process.execPath, [path.join(root, 'frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1'], path.join(root, 'frontend'), { VITE_DATA_MODE: 'api', OPENAI_API_KEY: '' });
-  await waitHttp('http://127.0.0.1:5173/', web);
+  const web = await launch('web', process.execPath, ['--input-type=module', '-e',
+    `import { createServer } from 'vite';
+     const server = await createServer({ server: { host: '127.0.0.1', port: ${webPort}, strictPort: true, proxy: { '/api': '${apiBase}' } } });
+     await server.listen();`], path.join(root, 'frontend'), { VITE_DATA_MODE: 'api', OPENAI_API_KEY: '' });
+  await waitHttp(webBase + '/', web);
   const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
   browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' && existsSync(edge) ? { executablePath: edge } : {}) });
   page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
@@ -94,7 +101,7 @@ try {
   page.on('console', message => { if (message.type() === 'error' && !/401|favicon/.test(message.text())) errors.push(message.text()); });
 
   await check('Registro real y sesión con persistencia', async () => {
-    await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle' });
+    await page.goto(webBase + '/', { waitUntil: 'networkidle' });
     await screenshot('mvp-login.png');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Horizontal overflow on login mobile');
@@ -223,7 +230,7 @@ try {
     assert.equal(await dialog.getByRole('button', { name: 'Volver a escanear' }).count(), 0);
     const download = dialog.getByRole('link', { name: 'Descargar original', exact: true });
     assert.equal(await download.getAttribute('href'), `/api/documents/${importedDocument.id}/file`);
-    const original = await page.request.get(`http://127.0.0.1:5173/api/documents/${importedDocument.id}/file`);
+    const original = await page.request.get(`${webBase}/api/documents/${importedDocument.id}/file`);
     assert.equal(original.status(), 200);
     assert.ok(original.headers()['content-type'].startsWith('application/pdf'));
     assert.deepEqual(await original.body(), pdf, 'Original PDF was changed during extraction');
@@ -325,7 +332,7 @@ try {
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByLabel('Expediente para el documento', { exact: true }).selectOption({ label: 'Corrección CURP · prueba' });
     await page.locator('.vector-index-panel').getByText('1 de 2 documentos preparados', { exact: true }).waitFor();
-    const workspace = await (await page.request.get('http://127.0.0.1:5173/api/workspace')).json();
+    const workspace = await (await page.request.get(webBase + '/api/workspace')).json();
     const corrected = workspace.documents.find(d => d.id === importedDocument.id);
     assert.equal(corrected.extraction_revision, 1);
     assert.equal(corrected.original_extraction.text, importedDocument.text);
@@ -340,7 +347,7 @@ try {
     // Deliberately differs from the kit's reference; a fake isolation check using
     // the same name would miss accidental comparisons against the real account.
     await saveProfile('Titular distinto de mi cuenta');
-    referenceProfile = await (await page.request.get('http://127.0.0.1:5173/api/profile')).json();
+    referenceProfile = await (await page.request.get(webBase + '/api/profile')).json();
     await go('Documentos');
     const created = page.waitForResponse(response => response.url().endsWith('/api/examples') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Probar con ejemplos', exact: true }).click();
@@ -351,7 +358,7 @@ try {
     assert.equal(exampleKit.documents.length, 3);
     assert.deepEqual(exampleKit.documents.map(document => document.example.scenario).sort(), ['expired', 'matching', 'mismatch']);
     assert.ok(exampleKit.documents.every(document => !document.scan && !document.generation), 'Examples must start without fabricated AI results');
-    assert.deepEqual(await (await page.request.get('http://127.0.0.1:5173/api/profile')).json(), referenceProfile, 'Example kit changed the account profile');
+    assert.deepEqual(await (await page.request.get(webBase + '/api/profile')).json(), referenceProfile, 'Example kit changed the account profile');
     const dialog = page.getByRole('dialog', { name: 'Documentos de práctica', exact: true });
     await dialog.getByRole('heading', { name: 'Datos coincidentes', exact: true }).waitFor();
     assert.equal(await dialog.locator('.example-document-card').count(), 3);
@@ -363,17 +370,21 @@ try {
     const dialog = page.getByRole('dialog', { name: 'Documentos de práctica', exact: true });
     await dialog.getByRole('checkbox', { name: /^Autorizo enviar estas imágenes de práctica/ }).check();
     await dialog.getByRole('button', { name: 'Analizar ejemplos con IA', exact: true }).click();
-    const matching = dialog.locator('.example-document-card').filter({ has: dialog.getByRole('heading', { name: 'Datos coincidentes', exact: true }) });
-    const mismatch = dialog.locator('.example-document-card').filter({ has: dialog.getByRole('heading', { name: 'Datos diferentes', exact: true }) });
-    const expired = dialog.locator('.example-document-card').filter({ has: dialog.getByRole('heading', { name: 'Vigencia vencida', exact: true }) });
+    const matching = dialog.locator('.example-document-card').filter({ has: page.getByRole('heading', { name: 'Datos coincidentes', exact: true }) });
+    const mismatch = dialog.locator('.example-document-card').filter({ has: page.getByRole('heading', { name: 'Datos diferentes', exact: true }) });
+    const expired = dialog.locator('.example-document-card').filter({ has: page.getByRole('heading', { name: 'Vigencia vencida', exact: true }) });
     await matching.getByText('Sin diferencias detectadas', { exact: true }).waitFor();
     await mismatch.getByText('Hay observaciones', { exact: true }).waitFor();
     await expired.getByText('Hay observaciones', { exact: true }).waitFor();
+    const comparison = mismatch.getByRole('table', { name: 'Diferencias encontradas' });
+    await comparison.getByRole('cell', { name: 'Beatriz Torres Pérez' }).waitFor();
+    await comparison.getByRole('cell', { name: 'Ana López García' }).waitFor();
+    await expired.getByText('Venció el 2020-12-31.').waitFor();
     await dialog.screenshot({ path: path.join(out, 'practice-analysis-results.png') });
     for (const [scenario, card] of [['matching', matching], ['mismatch', mismatch], ['expired', expired]]) {
       await card.screenshot({ path: path.join(out, `practice-${scenario}.png`) });
     }
-    const workspace = await (await page.request.get('http://127.0.0.1:5173/api/workspace')).json();
+    const workspace = await (await page.request.get(webBase + '/api/workspace')).json();
     const examples = workspace.documents.filter(document => document.case_id === exampleKit.case_id);
     assert.equal(examples.length, 3);
     const byScenario = Object.fromEntries(examples.map(document => [document.example.scenario, document]));
@@ -383,7 +394,7 @@ try {
     assert.ok(byScenario.expired.review.issues.some(issue => issue.code === 'EXPIRED'));
     assert.ok(examples.every(document => document.generation.provider === 'test-fixture'));
     assert.ok(examples.every(document => !document.review.issues.some(issue => issue.code.startsWith('CROSS_'))), 'Independent practice scenarios contaminated one another');
-    const reviewPath = `http://127.0.0.1:5173/api/documents/${byScenario.mismatch.id}/reviews`;
+    const reviewPath = `${webBase}/api/documents/${byScenario.mismatch.id}/reviews`;
     let reviews = await (await page.request.get(reviewPath)).json();
     assert.ok(reviews.length > 0);
     assert.ok(reviews.some(entry => entry.review?.issues.some(issue => issue.code === 'PROFILE_FULL_NAME')));
@@ -409,12 +420,26 @@ try {
     assert.equal(secondKit.case_id, exampleKit.case_id);
     assert.equal(secondKit.documents.length, 3);
     assert.deepEqual(await (await page.request.get(reviewPath)).json(), reviews, 'Reload changed stored review history');
-    assert.deepEqual(await (await page.request.get('http://127.0.0.1:5173/api/profile')).json(), referenceProfile);
+    assert.deepEqual(await (await page.request.get(webBase + '/api/profile')).json(), referenceProfile);
     await page.getByRole('dialog', { name: 'Documentos de práctica', exact: true }).getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
     await go('Historial');
     await screenshot('practice-account-history.png');
   });
 
+  await check('Adjuntar un archivo al chat y conservarlo en su expediente', async () => {
+    await go('Chat');
+    await page.getByRole('button', { name: 'Nuevo chat', exact: true }).click();
+    await page.getByText('Contexto y documentos (opcional)', { exact: true }).click();
+    await page.getByLabel('Expediente de trabajo').selectOption(exampleKit.case_id);
+    const uploaded = page.waitForResponse(response => response.url().includes('/documents/upload?') && response.request().method() === 'POST');
+    await page.getByLabel('Adjuntar archivo al chat').setInputFiles({
+      name: 'anexo-prueba.txt', mimeType: 'text/plain', buffer: Buffer.from('Anexo de práctica con el folio ABC-124.'),
+    });
+    assert.equal((await uploaded).status(), 201);
+    await page.getByRole('checkbox', { name: 'anexo-prueba.txt' }).waitFor();
+    assert.equal(await page.getByRole('checkbox', { name: 'anexo-prueba.txt' }).isChecked(), true);
+    assert.equal(await page.getByRole('checkbox', { name: /Autorizo enviar/ }).isChecked(), false);
+  });
   assert.deepEqual(errors, [], 'Browser errors');
   await writeFile(path.join(out, 'mvp-browser-results.json'), JSON.stringify({ ai: 'mocked test fixture; no external API calls', checks, errors }, null, 2));
   console.log(`PASS ${checks.length} browser checks; screenshots saved in tmp/.`);

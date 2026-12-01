@@ -14,6 +14,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--database', required=True)
     parser.add_argument('--port', type=int, default=8000)
+    parser.add_argument('--origin', default='http://127.0.0.1:5173')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     database = Path(args.database).resolve()
@@ -29,7 +30,7 @@ def main():
     os.environ['JURIDIA_EMBED_DIMENSIONS'] = '3'
     os.environ['JURIDIA_OPENAI_MODEL'] = 'prueba-mock-sin-red'
     os.environ['JURIDIA_ADMIN_EMAILS'] = ''
-    os.environ['JURIDIA_ALLOWED_ORIGINS'] = 'http://127.0.0.1:5173,http://localhost:5173'
+    os.environ['JURIDIA_ALLOWED_ORIGINS'] = args.origin
     sys.path.insert(0, str(root / 'backend'))
 
     import uvicorn

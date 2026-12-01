@@ -64,6 +64,7 @@ async def ingest_document(
     """Pipeline determinista de ingesta via LangGraph.
 
     Pasos del grafo:
+    0. **validate** — validación de tipo real y detección de contenido activo
     1. **sanitize** — validación por magic bytes, tamaño, extensión, SHA-256
     2. **parse** — extracción determinista de texto y estructura
     3. **markdown** — conversión a Markdown con front-matter y TOC
@@ -76,12 +77,19 @@ async def ingest_document(
         content = await file.read(MAX_UPLOAD_SIZE + 1)
     finally:
         await file.close()
-    filename = (file.filename or 'unknown').replace('\\', '/').rsplit('/', 1)[-1]
+    return await ingest_content(content, file.filename or 'unknown', case_id, source_version_id, request, db, user)
+
+
+async def ingest_content(content, name, case_id, source_version_id, request, db, user):
+    filename = name.replace('\\', '/').rsplit('/', 1)[-1]
     if not filename or len(filename) > 500 or any(ord(c) < 32 for c in filename):
         raise HTTPException(422, 'Nombre de archivo no válido.')
 
     if len(content) > MAX_UPLOAD_SIZE:
         raise HTTPException(413, f'Excede el límite de {MAX_UPLOAD_SIZE // (1024 * 1024)} MB.')
+
+    if filename.lower().endswith('.txt') and len(content) > 1024 * 1024:
+        raise HTTPException(413, 'El TXT supera el límite de 1 MB.')
 
     if source_version_id:
         from .sources import _admin
@@ -128,6 +136,7 @@ async def ingest_document(
         raise HTTPException(status_code, {
             'detail': result.get('error_message', 'Error en el pipeline.'),
             'code': result.get('error_code', 'PIPELINE_ERROR'),
+            'scan_findings': result.get('scan_findings', []),
             'steps': result.get('steps', []),
         })
 
@@ -147,7 +156,7 @@ async def ingest_document(
         markdown=markdown, markdown_size=len(markdown.encode('utf-8')),
         chunks=result.get('chunks', []), total_chunks=result.get('total_chunks', 0),
         avg_chunk_size=result.get('avg_chunk_size', 0), status='completed',
-        pipeline_version=result.get('pipeline_version', '1.1.0'), steps=result.get('steps', []),
+        pipeline_version=result['pipeline_version'], steps=result.get('steps', []),
         duration_total_ms=result.get('duration_total_ms', 0), processed_at=now,
         source_version_id=str(source_version_id) if source_version_id else None,
     )
@@ -158,7 +167,17 @@ async def ingest_document(
             mime = result['detected_mime']
             document = {'id': identifier, 'case_id': str(case_id), 'name': filename,
                         'size': len(content), 'text': markdown, 'kind': 'other',
-                        'mime_type': mime, 'created_at': now.isoformat(), 'ingestion_id': identifier}
+                        'mime_type': mime, 'created_at': now.isoformat(), 'ingestion_id': identifier,
+                        'format': result['detected_type'], 'extraction_warnings': result.get('parse_warnings', [])}
+            # Store literal passages with the source page or section for citations.
+            sections = []
+            for index, section in enumerate(result.get('sections', []), 1):
+                body = section['body'].strip()
+                if body and body in markdown:
+                    locator = f"Pág. {section['page']}" if section.get('page') else section.get('heading') or f'Sección {index}'
+                    sections.append({'text': body, 'locator': locator})
+            if sections:
+                document['sections'] = sections
             db.add(DocumentFile(document_id=identifier, owner_id=owner_id,
                                 case_id=str(case_id), mime_type=mime, content=content))
             save_artifact(db, document, user, 'documents')
@@ -173,6 +192,8 @@ async def ingest_document(
     # Respuesta limpia (sin raw_content)
     return {
         'workspace_document': document,
+        'mime_validated': result.get('mime_validated', False),
+        'scan_passed': result.get('scan_passed', False),
         'document_id': result.get('document_id'),
         'original_filename': result.get('original_filename'),
         'sha256': result.get('sha256'),

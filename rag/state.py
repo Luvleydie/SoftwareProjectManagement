@@ -7,7 +7,7 @@ y el checkpointing.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Any, Literal, TypedDict
 
@@ -95,8 +95,13 @@ class PipelineState(TypedDict, total=False):
     owner_id: str                     # ID del usuario que sube el archivo
     source_version_id: str            # ID de source_version asociada (opcional)
 
+    # ── Validación (nodo: validate) ──────────────────────────────────────
+    mime_validated: bool              # True si el MIME fue verificado por validate_node
+    scan_passed: bool                 # True si el escaneo de malware pasó limpio
+    scan_findings: list[dict]         # Hallazgos del escaneo [{category, description}]
+
     # ── Sanitización (nodo: sanitize) ────────────────────────────────────
-    detected_mime: str                # Tipo MIME real detectado por magic bytes
+    detected_mime: str                # Tipo MIME real detectado por magic bytes / libmagic
     detected_type: str                # pdf | docx | txt | md
     sha256: str                       # Hash SHA-256 del contenido original
     file_size: int                    # Tamaño en bytes
@@ -210,3 +215,98 @@ class IngestionSummary(BaseModel):
     status: str
     processed_at: str = ''
     error_message: str | None = None
+
+
+# =============================================================================
+# PASO 2 — Retrieval Layer: modelos de entrada / salida
+# =============================================================================
+
+@dataclass(frozen=True, slots=True)
+class RetrievalQuery:
+    """Consulta de recuperación híbrida.
+
+    Encapsula tanto el texto de la consulta como su embedding y el contexto
+    jurisdiccional obligatorio para el filtrado normativo.
+    """
+    # Texto de la consulta o de la cláusula a analizar
+    query_text: str
+    # Vector embedding de la consulta (mismas dimensiones que los chunks)
+    query_embedding: list[float]
+
+    # ── Contexto jurisdiccional del caso ─────────────────────────────────
+    country: str = "México"
+    state: str = ""           # Estado/entidad federativa del evento
+    municipality: str = ""    # Municipio exacto del evento
+    event_date: date | None = None   # Fecha del evento para filtrar vigencia
+
+    # ── Alcance de búsqueda ───────────────────────────────────────────────
+    corpus_type: str = ""     # 'regulation' | 'case_contract' | '' = ambos
+    case_id: str | None = None  # ID del caso (obligatorio si corpus_type='case_contract')
+    top_k: int = 5            # Número máximo de fragmentos a devolver
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievedChunk:
+    """Fragmento recuperado con puntuación y metadatos de citación."""
+    chunk_id: str
+    citation_text: str
+
+    # Puntuaciones del pipeline de ranking
+    rrf_score: float          # Score de Reciprocal Rank Fusion
+    rerank_score: float | None  # Score del Cross-Encoder (None si no se usó)
+    final_score: float        # Score definitivo usado para ordenar
+
+    # ── Metadatos de citación ─────────────────────────────────────────────
+    source_title: str = ""
+    article_or_section: str = ""
+    locator: str = ""
+    jurisdiction: str = "federal"
+    authority_level: int = 1
+    effective_date: date | None = None
+    expiration_date: date | None = None
+    version: str = "1"
+    status: str = "active"
+
+    # ── Localización territorial ──────────────────────────────────────────
+    state: str = ""
+    municipality: str = ""
+    corpus_type: str = "regulation"
+    hierarchy: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class RetrievalResult:
+    """Resultado completo de la capa de recuperación."""
+    chunks: list[RetrievedChunk]
+    sufficient_evidence: bool   # False → el grafo debe abstenerse
+    potential_conflict: bool    # True → hay disposiciones contradictorias activas
+
+
+# ── TypedDict para el estado de retrieval en el grafo LangGraph ───────────────
+
+class RetrievalState(TypedDict, total=False):
+    """Estado del nodo de retrieval dentro del grafo LangGraph."""
+    # ── Input ──────────────────────────────────────────────────────────────
+    query_text: str
+    query_embedding: list[float]
+    country: str
+    state: str
+    municipality: str
+    event_date: str           # ISO-8601 date string
+    corpus_type: str
+    case_id: str | None
+    top_k: int
+    min_rerank_score: float
+
+    # ── Output ─────────────────────────────────────────────────────────────
+    retrieved_chunks: list[dict]      # list[RetrievedChunk] serializado
+    sufficient_evidence: bool
+    potential_conflict: bool
+    retrieval_top_k: int
+    retrieval_corpus_type: str
+
+    # ── Control ────────────────────────────────────────────────────────────
+    status: str
+    steps: list[dict]
+    error_code: str
+    error_message: str

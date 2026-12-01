@@ -271,7 +271,7 @@ p('Esta sección sirve para la computadora donde ya está preparado el repositor
 steps(['En XAMPP, comprueba que MySQL está funcionando en el puerto 3306.', 'Abre la carpeta bettercallsaul y ejecuta iniciar.cmd. El iniciador utiliza el entorno de Python de esta carpeta y deja los servicios en segundo plano.', 'Abre http://127.0.0.1:5173/. En Configuración, comprueba base de datos y proveedor de IA.', 'Para detener los servicios de esta aplicación, ejecuta detener.ps1 desde PowerShell. No cierra MySQL ni Apache.'])
 table(['Servicio', 'Dirección o puerto'], [('Aplicación', 'http://127.0.0.1:5173/'), ('API y estado', 'http://127.0.0.1:8000/api/health'), ('MySQL de XAMPP', '127.0.0.1:3306'), ('Apache de XAMPP', '80 y 443; sin cambios')], [2.6, 4.4])
 heading('Comando de arranque desde PowerShell')
-p('& "C:\\Users\\DiegoLopez\\Desktop\\bettercallsaul\\iniciar.cmd"')
+p(r'.\iniciar.cmd')
 p('No es necesario activar .venv para usar este iniciador. El error Unexpected token ) se debe a un paréntesis de cierre sin su apertura. Evita copiar las barras invertidas o el texto de History restored que aparecieron en conversaciones anteriores. Usa la carpeta bettercallsaul; la copia Bautista es otra instalación.')
 heading('Configuración de IA')
 p('Las claves viven únicamente en backend/.env, excluido de Git. Esta instalación está configurada para Gemini; el código también admite OpenAI. No utiliza Ollama. La clave y el modelo deben estar habilitados en la cuenta del proveedor y tener cuota disponible. Configurado indica que existe una clave; Verificado requiere una llamada exitosa.')
@@ -287,7 +287,7 @@ table(['Ejemplo', 'Qué debes comprobar'], [
 ], [2.0, 5.0])
 steps(['Revisa las imágenes y el resultado esperado de cada ejercicio.', 'Autoriza el envío a Gemini u OpenAI y pulsa Analizar ejemplos con IA. Se leen uno por uno; espera a que termine cada solicitud.', 'Compara el resultado observado con el esperado. Abre un documento para revisar los campos leídos y los avisos concretos.', 'Despliega Historial de revisiones. Comprueba la fecha, el resultado y los datos de cada lectura o comparación. Recarga y vuelve a abrir el documento para confirmar que permanecen guardados.'])
 if (ASSETS / 'practice-results.png').exists():
-    picture('practice-results.png', 'Ejercicios de práctica con resultados observados y acceso al detalle.', max_height=2.7)
+    picture('practice-results.png', 'Los campos señalados muestran lo que leyó la IA y lo que figura en la referencia ficticia.', max_height=2.7)
 p('El resultado esperado es una guía del ejercicio, no una respuesta de la IA. Si el proveedor falla o no puede leer un campo, la aplicación conserva el aviso; no lo sustituye por una respuesta preparada. Un documento sintético puede recibir observaciones adicionales precisamente porque no es oficial.')
 p('Comparar con titular de ejemplo recalcula la comparación sin una llamada nueva a IA. Volver a escanear sí solicita una lectura nueva. El historial permite distinguir lecturas, comparaciones y correcciones manuales; no certifica autenticidad ni aceptación de un trámite.')
 

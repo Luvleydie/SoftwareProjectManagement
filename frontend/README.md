@@ -1,16 +1,18 @@
-# juridIA web
+# Interfaz de juridIA
 
-React + TypeScript + Vite. Interfaz de apoyo jurídico preliminar para organizar eventos. El sitio alojado es una demostración estática con datos ficticios y cambios en memoria.
+Aplicación React, TypeScript y Vite para los trámites mexicanos de juridIA. La versión con cuentas guarda fotos, trámites, lecturas y conversaciones a través de FastAPI. El servidor local está en el puerto 5173 y reenvía /api al backend en el 8000.
+
+Desde la carpeta del proyecto ejecuta `iniciar.cmd`. En **Documentos → Probar con ejemplos** puedes analizar tres imágenes ficticias y revisar sus resultados. En **Configuración** puedes descargar el manual ilustrado.
+
+Para trabajar solo con el frontend, ejecuta estos comandos en esta carpeta.
 
 ```sh
 npm ci
 npm run dev
-npm run build
 npm test
+npm run build
 ```
 
-El modo predeterminado conecta a FastAPI mediante el proxy local de Vite en `/api`. Para la demostración y para una publicación estática, establece `VITE_DATA_MODE=demo` explícitamente al ejecutar o compilar. Las instrucciones completas están en el README de la carpeta padre.
+`VITE_DATA_MODE=demo` activa los datos de demostración en memoria. La aplicación con cuentas utiliza el proveedor Gemini u OpenAI configurado en el servidor. Las claves se leen desde `backend/.env`.
 
-La versión local permite elegir búsqueda documental sin IA o revisión con Ollama. Los borradores admiten plantillas, generación local e historial de versiones. El corpus legal aún no está conectado; el contenido requiere revisión profesional.
-
-Verificación del navegador: con la demo activa, ejecutar `node scripts/verify-browser.mjs`. Capturas e informe temporal se guardan fuera del frontend, en `../tmp/`.
+`node scripts/verify-mvp.mjs` comprueba los recorridos del navegador con una base temporal y un proveedor de prueba. [Instalación y comprobación con Gemini real](../README.md).

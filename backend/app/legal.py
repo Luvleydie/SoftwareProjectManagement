@@ -48,7 +48,11 @@ def retrieve_passages(question: str, context: dict, documents: list[dict], match
     for document in documents:
         if document['case_id'] != context['id']:
             continue
-        for paragraph, value in enumerate(re.split(r'\n\s*\n', document['text'])):
+        sections = document.get('sections') or [
+            {'text': value, 'locator': f'Párrafo {index}'} for index, value in
+            enumerate(re.split(r'\n\s*\n', document['text']), 1)]
+        for section in sections:
+            value = section['text']
             # Exact character slices keep provenance when an entire file is one paragraph.
             for start in range(0, len(value), 1100):
                 passage = value[start:start + 1100]
@@ -57,7 +61,7 @@ def retrieve_passages(question: str, context: dict, documents: list[dict], match
                 score = sum(t in normalize(passage) for t in terms)
                 if matches_only and not score:
                     continue
-                locator = f'Párrafo {paragraph + 1}'
+                locator = section['locator']
                 if len(value) > 1100:
                     locator += f', caracteres {start + 1}–{start + len(passage)}'
                 candidates.append((score, {'document_id': document['id'], 'title': document['name'], 'passage': passage, 'locator': locator, 'origin': 'private'}))

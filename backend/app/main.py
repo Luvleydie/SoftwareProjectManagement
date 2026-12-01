@@ -14,6 +14,8 @@ from uuid import UUID, uuid4
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import JSON, Column, Float, Integer, String, delete, select, update
@@ -27,7 +29,7 @@ from . import models as _models  # noqa: F401 — registers LegalSource/SourceVe
 from . import pipeline_models as _pipeline_models  # noqa: F401 — registers IngestedDocument
 from . import vector_models as _vector_models  # noqa: F401
 from .sources import router as sources_router
-from .pipeline_routes import router as pipeline_router, MAX_UPLOAD_SIZE
+from .pipeline_routes import router as pipeline_router, MAX_UPLOAD_SIZE, ingest_content
 from .records import DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, activity_dict, record_activity
 
 ALLOWED_ORIGINS = set(os.getenv('JURIDIA_ALLOWED_ORIGINS', 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://testserver').split(','))
@@ -85,6 +87,29 @@ attempts: dict[str, deque] = defaultdict(deque)
 attempt_lock = Lock()
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError):
+    if request.url.path not in {'/api/auth/login', '/api/auth/register'}:
+        return await request_validation_exception_handler(request, error)
+    # Authentication validation must not echo passwords or supplied values.
+    messages = []
+    for issue in error.errors():
+        field = issue['loc'][-1] if issue['loc'] else ''
+        if field == 'email':
+            messages.append('Escribe un correo electrónico válido.')
+        elif field == 'password':
+            if issue['type'] == 'string_too_long':
+                messages.append('La contraseña admite hasta 128 caracteres.')
+            elif request.url.path.endswith('/register'):
+                messages.append('Para crear una cuenta, usa una contraseña de al menos 12 caracteres.')
+            else:
+                messages.append('Escribe tu contraseña.')
+        elif field == 'name':
+            messages.append('Escribe tu nombre (hasta 100 caracteres).')
+    detail = ' '.join(dict.fromkeys(messages)) or 'Revisa los campos del formulario e inténtalo de nuevo.'
+    return JSONResponse({'detail': detail}, status_code=422)
+
+
 @app.middleware('http')
 async def security_checks(request: Request, call_next):
     correlation_id = str(uuid4())
@@ -93,7 +118,7 @@ async def security_checks(request: Request, call_next):
         if origin and origin not in ALLOWED_ORIGINS:
             return JSONResponse({'detail': 'Origen no autorizado.', 'code': 'INVALID_ORIGIN', 'request_id': correlation_id}, status_code=403)
         try:
-            limit = (MAX_UPLOAD_SIZE + 256 * 1024) if request.url.path == '/api/pipeline/ingest' else (9 if request.url.path == '/api/documents/scan' else 2) * 1024 * 1024
+            limit = (MAX_UPLOAD_SIZE + 256 * 1024) if request.url.path == '/api/pipeline/ingest' or request.url.path.endswith('/documents/upload') else (9 if request.url.path == '/api/documents/scan' else 2) * 1024 * 1024
             if int(request.headers.get('content-length', '0')) > limit:
                 return JSONResponse({'detail': 'La solicitud supera el tamaño permitido.', 'code': 'TOO_LARGE'}, status_code=413)
         except ValueError:
@@ -105,8 +130,8 @@ async def security_checks(request: Request, call_next):
                 return JSONResponse({'detail': 'La solicitud supera el tamaño permitido.', 'code': 'TOO_LARGE'}, status_code=413)
             chunks.append(chunk)
         request._body = b''.join(chunks)
-        if request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate', '/api/documents/scan'} or request.url.path.endswith('/reanalyze'):
-            bucket = '/api/documents/reanalyze' if request.url.path.endswith('/reanalyze') else request.url.path
+        if request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate', '/api/documents/scan'} or request.url.path.endswith(('/reanalyze', '/documents/upload')):
+            bucket = '/api/documents/reanalyze' if request.url.path.endswith('/reanalyze') else '/api/documents/upload' if request.url.path.endswith('/documents/upload') else request.url.path
             key = f'{request.client.host if request.client else "unknown"}:{bucket}'
             with attempt_lock:
                 now = time.monotonic()
@@ -197,10 +222,11 @@ def save_artifact(db: Session, data: dict, user: UserRow, kind: str):
 
 class Login(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=12, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
 
 
 class Register(Login):
+    password: str = Field(min_length=12, max_length=128)
     name: str = Field(min_length=1, max_length=100)
 
 
@@ -404,6 +430,13 @@ def delete_document(document_id: UUID, auth=Depends(identity), db: Session = Dep
     from .workflows import refresh_case_reviews
     refresh_case_reviews(db, auth[0], case_id)
     db.commit()
+
+
+@app.post('/api/cases/{case_id}/documents/upload', status_code=201)
+async def upload_document(case_id: UUID, name: str, request: Request, auth=Depends(identity), db=Depends(db_session)):
+    owned(db, str(case_id), auth[0].id, 'cases')
+    result = await ingest_content(await request.body(), name, case_id, None, request, db, auth[0])
+    return result['workspace_document']
 
 
 @app.post('/api/consultations', status_code=201)
