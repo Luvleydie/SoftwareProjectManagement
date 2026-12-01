@@ -53,18 +53,18 @@ export default function CaseForm({
         }}
       >
         <p className="form-intro">
-          Un lugar para reunir el contexto y los documentos de tu evento.
+          Reúne el contexto y los documentos de tu trámite o consulta en México.
         </p>
         <div className="form-grid">
           <label className="field full">
-            Nombre del evento
+            Nombre del expediente
             <input
               required
               maxLength={120}
               autoFocus
               value={value.name}
               onChange={(e) => field("name", e.target.value)}
-              placeholder="Ej. Festival de Primavera"
+              placeholder="Ej. Corrección de mi CURP"
             />
           </label>
           <label className="field">
@@ -73,7 +73,7 @@ export default function CaseForm({
               required
               maxLength={80}
               value={value.country}
-              onChange={(e) => field("country", e.target.value)}
+              readOnly
             />
           </label>
           <label className="field">
@@ -97,7 +97,7 @@ export default function CaseForm({
             />
           </label>
           <label className="field">
-            Fecha del evento
+            Fecha de referencia
             <input
               type="date"
               required
@@ -112,6 +112,9 @@ export default function CaseForm({
               onChange={(e) => field("matter", e.target.value)}
             >
               {[
+                "Trámites e identidad",
+                "Derechos del consumidor",
+                "Consulta documental",
                 "Contratos con proveedores",
                 "Permisos y cumplimiento",
                 "Cancelaciones y contingencias",
@@ -134,13 +137,13 @@ export default function CaseForm({
             </select>
           </label>
           <label className="field full">
-            Contexto del evento
+            Contexto de la consulta
             <textarea
               maxLength={5000}
               rows={3}
               value={value.context}
               onChange={(e) => field("context", e.target.value)}
-              placeholder="Tipo de evento, aforo previsto y lo que necesitas revisar…"
+              placeholder="Explica qué necesitas tramitar o qué datos quieres revisar…"
             />
           </label>
         </div>

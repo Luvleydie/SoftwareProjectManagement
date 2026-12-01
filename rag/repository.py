@@ -2,7 +2,7 @@
 
 Handles idempotent creation of SourceVersion, IngestionRun and LegalChunk
 rows.  All state transitions use short transactions; no connection is held
-open during Ollama calls.
+open during external processing.
 """
 import json
 from datetime import datetime, timezone

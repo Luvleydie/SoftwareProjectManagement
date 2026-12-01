@@ -105,10 +105,18 @@ def _parse_pdf(content: bytes) -> tuple[list[Section], str, int, list[str]]:
     all_text: list[str] = []
     page_texts: list[tuple[int, str]] = []
     warnings: list[str] = []
+    if doc.needs_pass or len(doc) > 200:
+        doc.close()
+        raise ValueError('Usa un PDF sin contraseña y de hasta 200 páginas.')
+    extracted_size = 0
 
     for page_num in range(len(doc)):
         page = doc[page_num]
         text = page.get_text('text')
+        extracted_size += len(text)
+        if extracted_size > 1_000_000:
+            doc.close()
+            raise ValueError('El texto del PDF es demasiado extenso. Divide el archivo.')
         if text.strip():
             all_text.append(text)
             page_texts.append((page_num + 1, text))

@@ -1,0 +1,353 @@
+"""Authenticated profile, document vault and guided procedure endpoints."""
+import re
+from datetime import date, datetime, timezone
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import select
+
+from .ai import AIError
+from .catalog import PROCEDURES, LEGAL_SOURCES, get_procedure
+from .document_review import DocumentKind, sanitize_image, scan_image, compare_document
+from .records import ProfileRow, DocumentFile, ActivityRow, DocumentReviewRow, activity_dict, record_activity
+from .main import Artifact, db_session, identity, owned, save_artifact, validate_publication, lock_case
+
+router = APIRouter(prefix='/api', tags=['tramites'])
+
+
+class ProfileInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra='forbid')
+    full_name: str = Field(default='', max_length=200)
+    curp: str = Field(default='', max_length=18)
+    birth_date: str = Field(default='', max_length=10)
+    address: str = Field(default='', max_length=600)
+    state: str = Field(default='', max_length=100)
+    phone: str = Field(default='', max_length=30)
+
+    @field_validator('curp')
+    @classmethod
+    def valid_curp(cls, value):
+        value = value.upper()
+        if value and not re.fullmatch(r'[A-Z][AEIOUX][A-Z]{2}\d{6}[HM][A-Z]{5}[A-Z0-9]\d', value):
+            raise ValueError('Escribe una CURP de 18 caracteres o deja el campo vacío.')
+        return value
+
+    @field_validator('birth_date')
+    @classmethod
+    def valid_birth_date(cls, value):
+        if value and (date.fromisoformat(value) > date.today() or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value)):
+            raise ValueError('Revisa la fecha de nacimiento.')
+        return value
+
+
+class ScanInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    case_id: UUID
+    name: str = Field(min_length=1, max_length=255)
+    kind: DocumentKind
+    image_data: str = Field(min_length=1, max_length=8_500_000)
+    consent: bool = False
+
+
+class ConsentInput(BaseModel):
+    consent: bool = False
+
+
+class ExtractionFields(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    full_name: str = Field(default='', max_length=200)
+    curp: str = Field(default='', max_length=18)
+    birth_date: str = Field(default='', max_length=10)
+    address: str = Field(default='', max_length=600)
+    expiry_date: str = Field(default='', max_length=10)
+
+    @field_validator('curp')
+    @classmethod
+    def valid_curp(cls, value):
+        return ProfileInput.valid_curp(value)
+
+    @field_validator('birth_date', 'expiry_date')
+    @classmethod
+    def valid_date(cls, value, info):
+        if value:
+            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+                raise ValueError('Usa una fecha válida.')
+            parsed = date.fromisoformat(value)
+            if info.field_name == 'birth_date' and parsed > date.today():
+                raise ValueError('El nacimiento no puede estar en el futuro.')
+        return value
+
+
+class ExtractionInput(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+    expected_revision: int = Field(default=0, ge=0)
+    text: str = Field(min_length=1, max_length=100000)
+    reason: str = Field(min_length=5, max_length=500)
+    fields: ExtractionFields | None = None
+
+
+def invalidate_extraction(db, owner_id, document_id):
+    from .vector_search import delete_document_vectors
+    delete_document_vectors(db, owner_id, [document_id])
+    for answer in db.scalars(select(Artifact).where(
+            Artifact.owner_id == owner_id, Artifact.kind == 'consultations')):
+        if document_id in answer.data.get('input_document_ids', []) or any(
+                citation.get('document_id') == document_id for citation in answer.data.get('citations', [])):
+            db.delete(answer)
+
+
+def profile_data(db, user):
+    row = db.get(ProfileRow, user.id)
+    return dict(row.data) if row else ProfileInput().model_dump()
+
+
+def comparison_profile(db, user, case_id):
+    case = owned(db, case_id, user.id, 'cases')
+    if case.data.get('example_kit') and case.data.get('example_profile'):
+        return dict(case.data['example_profile'])
+    return profile_data(db, user)
+
+
+def record_document_review(db, owner_id, document, action):
+    """Store observed results only; fixture creation never records an AI review."""
+    scan = document.get('scan') or {}
+    now = datetime.now(timezone.utc).isoformat()
+    identifier = str(uuid4())
+    data = {'id': identifier, 'document_id': document['id'], 'action': action, 'created_at': now,
+            'extraction_revision': document.get('extraction_revision', 0),
+            'review': document.get('review'), 'scan_error': document.get('scan_error'),
+            'generation': document.get('generation') if action in {'scan', 'reanalyze'} and not document.get('scan_error') else None,
+            'fields': {key: scan.get(key, '') for key in ('full_name', 'curp', 'birth_date', 'address', 'expiry_date')},
+            'readable': scan.get('readable'), 'confidence': scan.get('confidence'),
+            'correction_reason': (document.get('correction') or {}).get('reason') if action == 'correction' else None}
+    db.add(DocumentReviewRow(id=identifier, owner_id=owner_id, document_id=document['id'],
+                             case_id=document['case_id'], created_at=now, data=data))
+    labels = {'scan': 'Guardaste una lectura de documento.', 'reanalyze': 'Volviste a leer un documento con IA.',
+              'compare': 'Comparaste los datos de un documento.', 'correction': 'Guardaste una revisión manual de lectura.'}
+    description = 'La lectura de un documento no se completó; el intento quedó registrado.' if document.get('scan_error') and action in {'scan', 'reanalyze'} else labels[action]
+    record_activity(db, owner_id, f'document.review.{action}', description, document['case_id'])
+    db.flush()
+    # Keep bounded detail snapshots; the account activity remains separate.
+    for old in db.scalars(select(DocumentReviewRow).where(
+            DocumentReviewRow.owner_id == owner_id, DocumentReviewRow.document_id == document['id'])
+            .order_by(DocumentReviewRow.created_at.desc(), DocumentReviewRow.id.desc()).offset(200)):
+        db.delete(old)
+
+
+def document_peers(db, owner_id, case_id):
+    return [dict(row.data) for row in db.scalars(select(Artifact).where(
+        Artifact.owner_id == owner_id, Artifact.case_id == case_id, Artifact.kind == 'documents'))]
+
+
+def refresh_case_reviews(db, user, case_id, replacement=None):
+    """Recompare both sides of a changed document without a separate commit."""
+    rows = list(db.scalars(select(Artifact).where(
+        Artifact.owner_id == user.id, Artifact.case_id == case_id, Artifact.kind == 'documents')))
+    documents = [dict(row.data) for row in rows if not replacement or row.id != replacement['id']]
+    if replacement:
+        documents.append(replacement)
+    profile = comparison_profile(db, user, case_id)
+    for row in rows:
+        if 'scan' in row.data and (not replacement or row.id != replacement['id']):
+            review = compare_document(row.data, profile, documents)
+            changed = review['issues'] != (row.data.get('review') or {}).get('issues')
+            row.data = {**row.data, 'review': review}
+            if changed:
+                record_document_review(db, user.id, row.data, 'compare')
+    if replacement:
+        replacement['review'] = compare_document(replacement, profile, documents)
+
+
+@router.get('/procedures')
+def procedures():
+    return PROCEDURES
+
+
+@router.get('/legal-sources')
+def legal_sources():
+    return LEGAL_SOURCES
+
+
+@router.get('/profile')
+def profile(auth=Depends(identity), db=Depends(db_session)):
+    return profile_data(db, auth[0])
+
+
+@router.put('/profile')
+def put_profile(body: ProfileInput, auth=Depends(identity), db=Depends(db_session)):
+    data = body.model_dump()
+    row = db.get(ProfileRow, auth[0].id)
+    if row:
+        row.data = data
+    else:
+        db.add(ProfileRow(owner_id=auth[0].id, data=data))
+    record_activity(db, auth[0].id, 'profile.updated', 'Actualizaste los datos de tu perfil.')
+    # Recompute all reviews; OCR is not called, and no private data leaves the server.
+    documents = list(db.scalars(select(Artifact).where(Artifact.owner_id == auth[0].id, Artifact.kind == 'documents')))
+    for document in documents:
+        if 'scan' in document.data:
+            if document.data.get('example'):
+                continue  # practice has its own immutable reference, not the real profile
+            peers = [d.data for d in documents if d.case_id == document.case_id]
+            document.data = {**document.data, 'review': compare_document(document.data, data, peers)}
+            record_document_review(db, auth[0].id, document.data, 'compare')
+    db.commit()
+    return data
+
+
+@router.get('/history')
+def history(auth=Depends(identity), db=Depends(db_session)):
+    return [activity_dict(row) for row in db.scalars(select(ActivityRow).where(
+        ActivityRow.owner_id == auth[0].id).order_by(ActivityRow.created_at.desc()).limit(500))]
+
+
+@router.get('/documents/{document_id}/reviews')
+def document_reviews(document_id: UUID, auth=Depends(identity), db=Depends(db_session)):
+    owned(db, str(document_id), auth[0].id, 'documents')
+    return [row.data for row in db.scalars(select(DocumentReviewRow).where(
+        DocumentReviewRow.owner_id == auth[0].id, DocumentReviewRow.document_id == str(document_id))
+        .order_by(DocumentReviewRow.created_at.desc(), DocumentReviewRow.id.desc()).limit(100))]
+
+
+def perform_scan(image_bytes, mime_type):
+    try:
+        scan, generation = scan_image(image_bytes, mime_type)
+        return {'scan': scan, 'generation': generation, 'text': scan['text'], 'scan_error': None}
+    except AIError as error:
+        return {'scan': None, 'text': '', 'scan_error': str(error)}
+
+
+@router.post('/documents/scan', status_code=201)
+def scan_document(body: ScanInput, auth=Depends(identity), db=Depends(db_session)):
+    if not body.consent:
+        raise HTTPException(422, 'Autoriza el envío de esta foto al proveedor de IA antes de analizarla.')
+    if any(c in body.name for c in ('/', '\\', '\r', '\n', '\x00')):
+        raise HTTPException(422, 'El nombre del archivo no es válido.')
+    owned(db, str(body.case_id), auth[0].id, 'cases')
+    owner_id, token_hash = auth[0].id, auth[1].token_hash
+    image_bytes, mime_type = sanitize_image(body.image_data)
+    db.rollback()
+    result = perform_scan(image_bytes, mime_type)
+    user = validate_publication(db, owner_id, token_hash, str(body.case_id), [])
+    document = {'id': str(uuid4()), 'case_id': str(body.case_id), 'name': body.name,
+                'size': len(image_bytes), 'mime_type': mime_type, 'kind': body.kind,
+                'created_at': datetime.now(timezone.utc).isoformat(), **result}
+    refresh_case_reviews(db, user, str(body.case_id), replacement=document)
+    record_document_review(db, owner_id, document, 'scan')
+    db.add(DocumentFile(document_id=document['id'], owner_id=owner_id, case_id=str(body.case_id), mime_type=mime_type, content=image_bytes))
+    return save_artifact(db, document, user, 'documents')
+
+
+@router.get('/documents/{document_id}/file')
+def document_file(document_id: UUID, auth=Depends(identity), db=Depends(db_session)):
+    document = owned(db, str(document_id), auth[0].id, 'documents')
+    blob = db.get(DocumentFile, str(document_id))
+    if blob and blob.owner_id == auth[0].id:
+        extension = {'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'text/plain': 'txt'}.get(blob.mime_type, 'jpg')
+        disposition = 'inline' if blob.mime_type.startswith('image/') else 'attachment'
+        return Response(blob.content, media_type=blob.mime_type, headers={
+            'Content-Disposition': f'{disposition}; filename="documento-{document_id}.{extension}"',
+            'Content-Security-Policy': "default-src 'none'; sandbox"})
+    if document.data.get('name', '').lower().endswith('.txt'):
+        return Response(document.data['text'], media_type='text/plain; charset=utf-8',
+                        headers={'Content-Disposition': f'attachment; filename="documento-{document_id}.txt"'})
+    raise HTTPException(404, 'No hay foto guardada para este documento.')
+
+
+@router.post('/documents/{document_id}/reanalyze')
+def reanalyze(document_id: UUID, body: ConsentInput, auth=Depends(identity), db=Depends(db_session)):
+    if not body.consent:
+        raise HTTPException(422, 'Autoriza el envío de esta foto al proveedor de IA antes de analizarla.')
+    document = owned(db, str(document_id), auth[0].id, 'documents')
+    blob = db.get(DocumentFile, str(document_id))
+    if not blob or blob.owner_id != auth[0].id or not blob.mime_type.startswith('image/'):
+        raise HTTPException(404, 'No hay una foto guardada para analizar.')
+    owner_id, token_hash, case_id = auth[0].id, auth[1].token_hash, document.case_id
+    snapshot, image_bytes, mime_type = dict(document.data), blob.content, blob.mime_type
+    db.rollback()
+    result = perform_scan(image_bytes, mime_type)
+    user = validate_publication(db, owner_id, token_hash, case_id, [str(document_id)], expected_documents=[snapshot])
+    # Failed retry retains the previous successful extraction and flags the error.
+    if result['scan'] is None and (snapshot.get('scan') or snapshot.get('correction')):
+        result = {'scan_error': result['scan_error']}
+    data = {**snapshot, **result}
+    if result.get('scan'):
+        data['extraction_revision'] = snapshot.get('extraction_revision', 0) + 1
+        data.pop('correction', None)
+    if data.get('text') != snapshot.get('text') or data.get('scan') != snapshot.get('scan'):
+        invalidate_extraction(db, owner_id, str(document_id))
+    refresh_case_reviews(db, user, case_id, replacement=data)
+    record_document_review(db, owner_id, data, 'reanalyze')
+    return save_artifact(db, data, user, 'documents')
+
+
+@router.patch('/documents/{document_id}/extraction')
+def correct_extraction(document_id: UUID, body: ExtractionInput, auth=Depends(identity), db=Depends(db_session)):
+    document = owned(db, str(document_id), auth[0].id, 'documents')
+    lock_case(db, document.case_id, auth[0].id)
+    document = db.scalar(select(Artifact).where(Artifact.id == str(document_id)).with_for_update().execution_options(populate_existing=True))
+    if not document:
+        raise HTTPException(404, 'Documento no disponible.')
+    previous = dict(document.data)
+    if previous.get('extraction_revision', 0) != body.expected_revision:
+        raise HTTPException(409, 'La lectura cambió. Cierra el documento y ábrelo de nuevo antes de corregir.')
+    if body.fields is not None and not previous.get('scan'):
+        raise HTTPException(422, 'Este documento no tiene campos extraídos. Puedes corregir su texto.')
+    if any(ord(c) < 32 and c not in '\n\r\t' for c in body.text):
+        raise HTTPException(422, 'El texto contiene caracteres no admitidos.')
+    now = datetime.now(timezone.utc).isoformat()
+    revision = body.expected_revision + 1
+    data = {**previous, 'text': body.text, 'extraction_revision': revision,
+            'original_extraction': previous.get('original_extraction', {'text': previous.get('text', ''), 'scan': previous.get('scan')}),
+            'correction': {'reason': body.reason, 'corrected_at': now, 'revision': revision}}
+    if previous.get('scan'):
+        data['scan'] = {**previous['scan'], 'text': body.text,
+                        **(body.fields.model_dump(exclude_unset=True) if body.fields else {})}
+    # TXT uploads previously had no binary row; retain the unedited download.
+    if previous['name'].lower().endswith('.txt') and not db.get(DocumentFile, str(document_id)):
+        original = data['original_extraction']['text'].encode('utf-8')
+        db.add(DocumentFile(document_id=str(document_id), owner_id=auth[0].id,
+                            case_id=document.case_id, mime_type='text/plain', content=original))
+    invalidate_extraction(db, auth[0].id, str(document_id))
+    if data.get('scan') is not None or 'scan' in data:
+        refresh_case_reviews(db, auth[0], document.case_id, replacement=data)
+    document.data = data
+    record_document_review(db, auth[0].id, data, 'correction')
+    record_activity(db, auth[0].id, 'document.corrected', f'Corregiste la lectura de un documento. Revisión {revision}.', document.case_id)
+    db.commit()
+    return data
+
+
+@router.post('/documents/{document_id}/check')
+def check_document(document_id: UUID, auth=Depends(identity), db=Depends(db_session)):
+    row = owned(db, str(document_id), auth[0].id, 'documents')
+    lock_case(db, row.case_id, auth[0].id)
+    row = db.scalar(select(Artifact).where(Artifact.id == str(document_id)).with_for_update().execution_options(populate_existing=True))
+    if not row:
+        raise HTTPException(404, 'Documento no disponible.')
+    data = dict(row.data)
+    data['review'] = compare_document(data, comparison_profile(db, auth[0], row.case_id), document_peers(db, auth[0].id, row.case_id))
+    record_document_review(db, auth[0].id, data, 'compare')
+    return save_artifact(db, data, auth[0], 'documents')
+
+
+@router.get('/cases/{case_id}/checklist')
+def checklist(case_id: UUID, auth=Depends(identity), db=Depends(db_session)):
+    case = owned(db, str(case_id), auth[0].id, 'cases')
+    procedure = get_procedure(case.data.get('procedure_id'))
+    documents = document_peers(db, auth[0].id, str(case_id))
+    data = comparison_profile(db, auth[0], str(case_id))
+    items = []
+    for requirement in (procedure or {}).get('requirements', []):
+        matching = [d for d in documents if d.get('kind') in requirement['accepted_kinds']]
+        # Kind selected by the user is insufficient: a readable consistent scan is needed.
+        clean = [d for d in matching if compare_document(d, data, documents)['status'] == 'observed']
+        status = 'provided' if clean else 'needs_review' if matching else 'missing'
+        items.append({key: requirement[key] for key in ('id', 'label', 'description', 'required')} | {
+            'status': status, 'document_ids': [d['id'] for d in matching]})
+    missing = sum(i['required'] and i['status'] == 'missing' for i in items)
+    review = sum(i['status'] == 'needs_review' for i in items)
+    return {'procedure': procedure, 'items': items, 'missing_required': missing, 'needs_review': review,
+            'ready': bool(procedure) and missing == 0 and review == 0,
+            'disclaimer': 'Lista de preparación preliminar. Los requisitos pueden depender del caso y la autoridad. Una foto no sustituye originales ni acredita autenticidad; confirma en la fuente oficial antes de presentar.'}

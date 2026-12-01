@@ -9,6 +9,9 @@ import {
   Plus,
   ShieldCheck,
   X,
+  ClipboardList,
+  UserRound,
+  History,
 } from "lucide-react";
 import { API_MODE } from "./api";
 import { useWorkspace } from "./useWorkspace";
@@ -20,17 +23,21 @@ import {
   DocumentsView,
   DraftsView,
   SettingsView,
-  SourcesView,
 } from "./WorkspaceViews";
 import { Modal } from "./components";
 import ServiceStatus from "./ServiceStatus";
+import SaulBrand from "./SaulBrand";
+import { ProceduresView, ProfileView, HistoryView, MexicoSourcesView } from "./AccountWorkflows";
 
 const navigation = [
+  { id: "tramites", label: "Trámites", icon: ClipboardList },
   { id: "consultas", label: "Chat", icon: MessagesSquare },
   { id: "expedientes", label: "Expedientes", icon: FolderOpen },
   { id: "documentos", label: "Documentos", icon: Files },
   { id: "borradores", label: "Borradores", icon: FilePenLine },
   { id: "fuentes", label: "Fuentes jurídicas", icon: LibraryBig },
+  { id: "perfil", label: "Mi perfil", icon: UserRound },
+  { id: "historial", label: "Historial", icon: History },
 ] as const;
 
 export default function App() {
@@ -44,8 +51,7 @@ export default function App() {
   if (w.loading)
     return (
       <div className="loading-screen">
-        <Scale size={35} />
-        <h1>juridIA</h1>
+        <SaulBrand />
         <p>Preparando tu espacio…</p>
       </div>
     );
@@ -71,12 +77,7 @@ export default function App() {
       </a>
       <aside className="sidebar">
         <a className="brand" href="#inicio" onClick={() => navigate("inicio")}>
-          <span className="brand-mark">
-            <Scale size={25} />
-          </span>
-          <span>
-            juridIA
-          </span>
+          <SaulBrand />
         </a>
         <nav aria-label="Navegación principal">
           {navigation.map(({ id, label, icon: Icon }) => (
@@ -141,6 +142,9 @@ export default function App() {
               onAsk={w.askAbout}
             />
           )}
+          {view === "tramites" && <ProceduresView data={data} onSaveCase={w.saveCase} onRefresh={w.refreshWorkspace} notify={w.notify} onProfile={() => navigate("perfil")} health={w.health} />}
+          {view === "perfil" && <ProfileView onRefresh={w.refreshWorkspace} />}
+          {view === "historial" && <HistoryView data={data} />}
           {view === "documentos" && (
             <DocumentsView
               data={data}
@@ -149,6 +153,8 @@ export default function App() {
               notify={w.notify}
               caseFilter={w.caseFilter}
               setCaseFilter={w.setCaseFilter}
+              onRefresh={w.refreshWorkspace}
+              health={w.health}
             />
           )}
           {view === "borradores" && (
@@ -175,7 +181,7 @@ export default function App() {
               health={w.health}
             />
           )}
-          {view === "fuentes" && <SourcesView />}
+          {view === "fuentes" && <MexicoSourcesView />}
           {view === "ajustes" && (
             <SettingsView
               onExport={w.exportWorkspace}
@@ -190,9 +196,9 @@ export default function App() {
           )}
           <footer className="page-footer">
             <span>
-              <Scale size={14} /> juridIA · Apoyo jurídico para eventos
+              <Scale size={14} /> juridIA · Proyecto académico inspirado en Better Call Saul.
             </span>
-            <span>Las respuestas requieren revisión profesional.</span>
+            <span>Orientación en México · Requiere revisión profesional.</span>
           </footer>
         </main>
       </div>

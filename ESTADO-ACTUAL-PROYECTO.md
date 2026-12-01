@@ -1,5 +1,7 @@
 # Estado actual del proyecto juridIA
 
+> Diagnóstico histórico de upstream; no describe la implementación actual. La integración local del **27 de noviembre de 2026** usa Gemini por API, búsqueda vectorial de 768 dimensiones en MySQL, perfiles, historial e importación PDF/DOCX. Incluye corrección de lecturas con original preservado, pendientes por expediente, manual PDF/Word y tema Better Call Saul renovado. Consulta [README.md](README.md) y [verificación actual](Documentation/VERIFICACION-IMPLEMENTACION.md).
+
 **Fecha del diagnóstico:** 23 de noviembre de 2026  
 **Alcance:** revisión del código y la documentación presentes en el espacio de trabajo. Es un diagnóstico, no una certificación de requisitos ni una prueba de preparación para producción.
 

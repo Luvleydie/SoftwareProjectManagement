@@ -22,7 +22,7 @@ import {
 import { api, API_MODE, ApiError } from "./api";
 import { useWebMcp } from "./useWebMcp";
 
-const views: View[] = ["inicio", "consultas", "expedientes", "documentos", "borradores", "fuentes", "ajustes"];
+const views: View[] = ["inicio", "tramites", "perfil", "historial", "consultas", "expedientes", "documentos", "borradores", "fuentes", "ajustes"];
 const hashView = (): View => views.find((v) => window.location.hash === `#${v}`) ?? "inicio";
 
 export function useWorkspace() {
@@ -97,7 +97,7 @@ export function useWorkspace() {
       window.removeEventListener("juridia:session-expired", onExpired);
     };
   }, []);
-  useEffect(() => { document.title = `${({ inicio: "Chat", consultas: "Chat", expedientes: "Expedientes", documentos: "Documentos", borradores: "Borradores", fuentes: "Fuentes jurídicas", ajustes: "Configuración" })[view]} · juridIA`; }, [view]);
+  useEffect(() => { document.title = `${({ inicio: "Chat", tramites: "Trámites", perfil: "Mi perfil", historial: "Historial", consultas: "Chat", expedientes: "Expedientes", documentos: "Documentos", borradores: "Borradores", fuentes: "Fuentes jurídicas", ajustes: "Configuración" })[view]} · juridIA`; }, [view]);
   useEffect(() => {
     if (!API_MODE) return;
     void refreshHealth();
@@ -165,6 +165,9 @@ export function useWorkspace() {
         : "Expediente añadido a esta demostración.",
     );
   }
+  async function refreshWorkspace() {
+    if (API_MODE) setData(await api.workspace());
+  }
   async function exportWorkspace() {
     const exported = API_MODE ? await api.exportWorkspace() : { ...data, draft_versions: Object.values(demoVersions.current).flat().filter((d) => data.drafts.some((current) => current.id === d.id)) };
     downloadText("juridia-mis-datos.json", JSON.stringify({ ...exported, disclaimer: DISCLAIMER }, null, 2), "application/json");
@@ -216,9 +219,10 @@ export function useWorkspace() {
     docs: string[],
     mode: "ai" | "document",
     conversationId?: string,
+    consent = false,
   ): Promise<Consultation> {
-    if (!API_MODE) throw new Error("El chat necesita el servidor y el modelo de IA local. Inicia la aplicación con cuentas.");
-    const result = await api.consult(caseId, text, docs, mode, conversationId);
+    if (!API_MODE) throw new Error("El chat necesita el servidor y un proveedor de IA. Inicia la aplicación con cuentas.");
+    const result = await api.consult(caseId, text, docs, mode, conversationId, consent);
     setData((p) => ({ ...p, consultations: [result, ...p.consultations] }));
     return result;
   }
@@ -244,8 +248,10 @@ export function useWorkspace() {
       title: "Eliminar documento",
       description: `Se eliminará “${value.name}” y las consultas que lo citaron. Sus pasajes dejarán de estar disponibles. Las copias que ya descargaste no se eliminan.`,
       action: async () => {
-        if (API_MODE) await api.deleteDocument(value.id);
-        setData((p) => ({
+        if (API_MODE) {
+          await api.deleteDocument(value.id);
+          await refreshWorkspace();
+        } else setData((p) => ({
           ...p,
           documents: p.documents.filter((d) => d.id !== value.id),
           consultations: p.consultations.filter(
@@ -331,6 +337,7 @@ export function useWorkspace() {
     notify,
     navigate,
     saveCase,
+    refreshWorkspace,
     exportWorkspace,
     saveDocument,
     saveDraft,

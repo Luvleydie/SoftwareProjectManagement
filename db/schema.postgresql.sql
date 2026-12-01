@@ -85,3 +85,31 @@ CREATE TABLE IF NOT EXISTS source_versions (
 
 CREATE INDEX IF NOT EXISTS ix_source_versions_source_id
     ON source_versions (source_id);
+
+-- MVP 0.4: perfiles y fotografías privadas; no se exponen bytes en /workspace.
+CREATE TABLE IF NOT EXISTS profiles (
+    owner_id VARCHAR(36) PRIMARY KEY,
+    data JSON NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS document_files (
+    document_id VARCHAR(36) PRIMARY KEY,
+    owner_id VARCHAR(36) NOT NULL,
+    case_id VARCHAR(36) NOT NULL,
+    mime_type VARCHAR(80) NOT NULL,
+    content BYTEA NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_document_files_owner_id ON document_files (owner_id);
+CREATE INDEX IF NOT EXISTS ix_document_files_case_id ON document_files (case_id);
+
+CREATE TABLE IF NOT EXISTS activity (
+    id VARCHAR(36) PRIMARY KEY,
+    owner_id VARCHAR(36) NOT NULL,
+    case_id VARCHAR(36),
+    action VARCHAR(80) NOT NULL,
+    description VARCHAR(300) NOT NULL,
+    created_at VARCHAR(40) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_activity_owner_id ON activity (owner_id);
+CREATE INDEX IF NOT EXISTS ix_activity_case_id ON activity (case_id);
+CREATE INDEX IF NOT EXISTS ix_activity_created_at ON activity (created_at);

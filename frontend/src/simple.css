@@ -1,7 +1,6 @@
 /* Minimal presentation. Retain layout and accessible controls without decoration. */
 :root { font-family: Arial, sans-serif; color: #222; background: #fff; --navy: #222; --ink: #222; --muted: #555; --line: #ccc; --heading: Arial, sans-serif; --serif: Arial, sans-serif; }
 body { background: #fff; }
-*, *::before, *::after { box-shadow: none !important; text-shadow: none !important; border-radius: 0 !important; animation: none !important; transition: none !important; }
 h1, h2, h3 { font-family: Arial, sans-serif; letter-spacing: normal; }
 h1 { font-size: 24px; font-weight: bold; }
 h2 { font-size: 18px; }

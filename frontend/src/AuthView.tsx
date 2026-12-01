@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { ServiceHealth, User } from "./types";
-import { Scale, Eye, EyeOff, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, Scale } from "lucide-react";
 import { api } from "./api";
 import ServiceStatus from "./ServiceStatus";
+import SaulBrand from "./SaulBrand";
+import SaulScene from "./SaulScene";
 
 export default function AuthView({
   onAuthenticated,
@@ -27,24 +29,21 @@ export default function AuthView({
   return (
     <main className="auth-page">
       <div className="auth-story">
-        <a className="brand" href="/">
-          <span className="brand-mark">
-            <Scale size={25} />
-          </span>
-          <span>
-            juridIA
-          </span>
-        </a>
+        <div className="auth-masthead"><span>EL DESPACHO ESTÁ ABIERTO</span><Scale size={24} aria-hidden="true" /></div>
+        <a className="brand" href="/"><SaulBrand large /></a>
+        <SaulScene />
+        <div className="auth-pitch"><span className="auth-stamp">EDICIÓN MÉXICO</span><h2>Tu expediente.<br /><em>Un paso a la vez.</em></h2></div>
+        <p className="auth-inspiration">juridIA · Proyecto académico inspirado en Better Call Saul.<br />Orientación inicial sobre México. Sin afiliación con la serie.</p>
       </div>
       <div className="auth-form">
-
+        <span className="auth-ticket">ACCESO A TU EXPEDIENTE</span>
         <h1>
           {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
         </h1>
         <p>
           {mode === "login"
-            ? "Accede a tus expedientes."
-            : "Guarda tus expedientes y documentos."}
+            ? "Continúa tus trámites y consultas de México."
+            : "Guarda tus documentos y consultas en tu cuenta."}
         </p>
         <form
           onSubmit={async (e) => {
@@ -119,7 +118,6 @@ export default function AuthView({
               : mode === "login"
                 ? "Entrar a mi espacio"
                 : "Crear cuenta"}
-            {!busy && <ArrowRight size={17} />}
           </button>
         </form>
         <button
@@ -135,8 +133,7 @@ export default function AuthView({
             : "Ya tengo una cuenta"}
         </button>
         <p className="auth-notice">
-          Versión de desarrollo. La recuperación de cuenta y el acceso
-          administrativo aún no están disponibles.
+          Conserva tu contraseña. La recuperación de cuenta aún no está disponible.
         </p>
         {(healthError || (health && !health.database.connected)) && <ServiceStatus health={health} error={healthError} loading={healthLoading} onRefresh={onRefreshHealth} />}
       </div>

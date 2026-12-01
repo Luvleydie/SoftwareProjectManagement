@@ -42,8 +42,8 @@ def build_ingestion_graph(
         Si True, incluye el nodo persist (guarda en PostgreSQL).
         Si False, el grafo termina después de embed o chunk.
     with_embeddings : bool
-        Si True, incluye el nodo embed (genera vectores con Ollama).
-        Los chunks deben tener Ollama corriendo con el modelo configurado.
+        Si True, incluye el nodo legacy, que rechaza la operación sin red.
+        Prepara los vectores desde Documentos con el proveedor cloud autorizado.
         Si False, los chunks se guardan con embedding_status='pending'.
 
     Returns
@@ -171,8 +171,8 @@ def run_pipeline(
     persist : bool
         Si True, persiste el resultado en PostgreSQL.
     generate_embeddings : bool
-        Si True, genera vectores de embedding con Ollama antes de persistir.
-        Requiere Ollama corriendo con el modelo JURIDIA_EMBED_MODEL disponible.
+        Si True, termina con LEGACY_EMBEDDING_DISABLED antes de persistir.
+        La vectorización cloud se solicita por separado desde la aplicación.
     """
     import time
     from datetime import datetime, timezone
@@ -197,7 +197,10 @@ def run_pipeline(
         'status': 'pending',
     }
 
-    result = app.invoke(initial_state)
+    # Private documents must not be sent to a tracing service by inherited env.
+    from langsmith import tracing_context
+    with tracing_context(enabled=False):
+        result = app.invoke(initial_state)
 
     # Calcular duración total
     result['duration_total_ms'] = round((time.monotonic() - pipeline_start) * 1000)

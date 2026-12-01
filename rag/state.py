@@ -120,8 +120,8 @@ class PipelineState(TypedDict, total=False):
     avg_chunk_size: int
 
     # ── Embedding (nodo: embed) ──────────────────────────────────────────
-    generate_embeddings: bool         # True para activar el nodo embed
-    embedding_model: str              # Nombre del modelo usado (e.g. all-minilm:latest)
+    generate_embeddings: bool         # True solicita el nodo legacy deshabilitado
+    embedding_model: str              # Metadato histórico; no activa un proveedor
     embedding_model_digest: str       # Digest del modelo para idempotencia
     embedding_status: str             # pending | ready | partial | failed
     embedded_count: int               # Chunks con embedding exitoso

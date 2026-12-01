@@ -5,6 +5,9 @@ import "./styles.css";
 import "./views.css";
 import "./refinements.css";
 import "./accessibility.css";
+import "./simple.css";
+import "./workflows.css";
+import "./saul.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

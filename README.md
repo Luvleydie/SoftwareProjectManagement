@@ -1,146 +1,114 @@
-# juridIA · Asistente jurídico preliminar para eventos
+# Better Call Saul · juridIA México
 
-Base local actualizada el 15 de octubre de 2026. React + TypeScript + FastAPI, con persistencia por cuenta y un adaptador de IA local con Ollama. El diseño de referencia se conserva en `docs/`; esta base no pretende implementar todavía todos sus requisitos de producción.
+Aplicación local React + TypeScript + FastAPI, actualizada sobre `origin/main` **3b7526e** del [repositorio original](https://github.com/Luvleydie/SoftwareProjectManagement/commit/3b7526e). Integra perfiles, trámites mexicanos, fotos, PDF/DOCX/TXT, historial privado y una interfaz inspirada en Better Call Saul.
 
-Publicación histórica anterior al cambio de nombre (no actualizada): [Demostración privada](https://bautista-legal.dtm123.chatgpt.site). La publicación contiene únicamente la interfaz en modo demo; las cuentas y la persistencia se ejecutan localmente con FastAPI.
+**Configuración actual, 27 de noviembre de 2026:** Gemini por API (`gemini-3.5-flash-lite`) y embeddings `gemini-embedding-001` de **768 dimensiones**, almacenados en MySQL de XAMPP. La API y el arranque admiten exclusivamente Gemini u OpenAI. Ollama se rechaza incluso al arrancar uvicorn directamente; el instalador antiguo ya no descarga modelos locales.
 
-## Qué se puede usar
+Actualización: corrección manual de lecturas conservando el original, pendientes privados con fecha por expediente y editor de borradores que permanece abierto al guardar. El frontend añade el coche amarillo, el paisaje del desierto y la tarjeta de Saul, con menos texto decorativo. **119 pruebas de backend, 12 de frontend y 14 recorridos de navegador aprobados.** La comprobación real sobre MySQL y Gemini del 27 de noviembre respondió en **3010 ms** con recuperación vectorial y una cita privada validada.
 
-- Interfaz en español con escritorio, expedientes, documentos, consultas, borradores, fuentes y configuración; adaptable a móvil.
-- Crear y editar expedientes con país, estado, municipio, materia, fecha y contexto.
-- Incorporar archivos TXT UTF-8 de hasta 1 MB; ver texto y fragmentos por categorías. PDF, DOCX y OCR aún no están implementados.
-- Preparar consultas con selección explícita de documentos, pasajes literales y contexto histórico. El selector permite buscar por palabras clave sin IA o pedir una revisión al modelo local.
-- Preparar fichas de acuerdos a partir de plantillas o con IA; editar, consultar el historial y recuperar una versión anterior como una nueva revisión. Las versiones previas a este incremento que ya fueron sobrescritas no pueden recuperarse.
-- Exportar borradores y consultas a TXT editable, y el espacio completo a JSON.
-- Eliminar documentos y las consultas que los citan; eliminar expedientes con sus recursos asociados.
-- API local con registro, acceso, contraseñas Argon2id, sesiones opacas revocables en cookies HttpOnly, CSRF, validación de origen, límites de intentos y aislamiento por usuario.
+Manual ilustrado de 14 páginas: [PDF](frontend/public/manual/Manual-de-usuario-juridIA.pdf) y [Word editable](frontend/public/manual/Manual-de-usuario-juridIA.docx). También disponible desde **Configuración → Manual de usuario**. Sus capturas utilizan datos ficticios y un proveedor simulado; las comprobaciones reales de IA se documentan por separado.
 
-**La IA es opcional y local. No hay un corpus jurídico verificado.** Las consultas con IA usan pasajes privados y validan las referencias devueltas por el modelo; la recuperación es léxica, sin embeddings. El modo sin IA funciona incluso con Ollama apagado. Si la generación falla se muestra el error, sin sustituirla silenciosamente por una plantilla. Los borradores requieren revisión profesional.
+La prueba real completa con datos sintéticos verificó lectura de foto, diferencias con el perfil, vectorización, recuperación semántica y chat con citas privadas y oficiales. En la última prueba la foto tardó **13,1 s** y la consulta con recuperación **2,7 s**. La latencia depende del proveedor; el modelo anterior tuvo un timeout de 30 s y un error temporal 503, por lo que se seleccionó Flash Lite tras comprobar foto y chat reales. Consulta [la evidencia de verificación](Documentation/VERIFICACION-IMPLEMENTACION.md).
 
-## Inicio rápido
+## Iniciar en Windows
 
-Con las dependencias instaladas y la base de datos configurada:
+En este equipo, con MySQL de XAMPP encendido:
 
 ```powershell
-./iniciar.ps1 -SegundoPlano
+cd C:\Users\DiegoLopez\Desktop\bettercallsaul
+.\iniciar.cmd
 ```
 
-Abre **http://127.0.0.1:5173/**. El inicio normal levanta cuentas y persistencia, comprueba la API y arranca el Ollama portable si ya está instalado. No descarga modelos automáticamente. Registros: `tmp/runtime/`. Para detener únicamente los procesos de esta ejecución: `./detener.ps1`.
-
-También puedes usar `./iniciar.ps1` en primer plano (Ctrl+C para detener), `-Demo` para ejemplos en memoria o `-SinIA` para no arrancar Ollama. `-ConCuenta` sigue siendo compatible y equivale al inicio normal. Los puertos ocupados producen un mensaje explícito.
-
-## Ejecutar la demostración
-
-Requisitos utilizados: Node.js 24 y Python 3.14. Las dependencias JavaScript están fijadas en `frontend/package-lock.json`; las de Python en `backend/requirements.lock.txt`.
-
-Desde PowerShell, en esta carpeta:
+Abre **http://127.0.0.1:5173/**. Para detener únicamente los procesos iniciados por la aplicación:
 
 ```powershell
-cd frontend
-npm ci
-$env:VITE_DATA_MODE = 'demo'
-npm run dev
+powershell -NoProfile -ExecutionPolicy Bypass -File .\detener.ps1
 ```
 
-Abre `http://127.0.0.1:5173/`. Esta modalidad usa ejemplos ficticios y mantiene todos los cambios únicamente en memoria. Recargar reinicia la demostración. Los archivos cargados no se envían al servidor ni a proveedores de IA. Usa la exportación si quieres conservarlos.
+`iniciar.cmd` ejecuta el script con su ruta completa y el Python de `backend/.venv`. No necesitas activar el entorno virtual ni cambiar permanentemente la política de PowerShell. El error `Unexpected token ')'` del terminal anterior venía de un paréntesis sobrante; usa el comando de arriba desde esta carpeta, no desde `Bautista`.
 
-## Ejecutar con cuentas y persistencia
+Puertos: **MySQL 3306**, **frontend 5173**, **API 8000**. Apache conserva **80/443**; no hace falta copiar el proyecto a `htdocs`. API interactiva: http://127.0.0.1:8000/docs. Registros: `tmp/runtime/`. El script registra sus procesos para detenerlos sin afectar XAMPP.
 
-Terminal 1, desde la raíz:
+En otro equipo instala Python 3.14 y Node.js 24, ejecuta `preparar.ps1`, inicia MySQL de XAMPP y ejecuta `backend/.venv/Scripts/python.exe backend/scripts/init_mysql.py`. La base usa un usuario dedicado y contraseña privada. Para archivos, `max_allowed_packet=16M` debe estar en `[mysqld]` de XAMPP; aquí ya está configurado. `preparar.ps1` conserva cualquier `.env` existente.
+
+## Funciones
+
+- Registro, sesión con cookies HttpOnly y protección CSRF; expedientes, archivos y consultas privados por cuenta.
+- Perfil con nombre, CURP, fecha de nacimiento y domicilio; historial, exportación y borradores editables con versiones.
+- Tres guías mexicanas: corrección de CURP, copia de acta de nacimiento y queja individual ante PROFECO. Requisitos, pasos y enlaces oficiales.
+- Fotos JPG/PNG/WebP desde cámara o archivo, consentimiento, lectura con Gemini, comparación de datos y alertas. El servidor retira metadatos EXIF; la revisión no autentica documentos ni garantiza aceptación del trámite.
+- Importación local PDF/DOCX hasta 6 MB y TXT hasta 1 MB; original privado descargable y texto utilizable en el chat. Un PDF escaneado sin texto requiere fotografías de sus páginas.
+- Búsqueda semántica explícita por expediente, estado por documento y citas verificadas contra los fragmentos enviados. Solo se consultan los documentos seleccionados por el usuario.
+- Corrección del texto extraído y de campos de fotos con motivo, control de revisión y conservación de la lectura inicial. El archivo original no cambia; se invalidan índices y consultas dependientes. La corrección no aumenta la confianza de la IA.
+- Pendientes por expediente con notas, fecha personal, completar/reabrir, edición y borrado confirmado. Incluidos en la exportación; no calculan plazos jurídicos ni envían avisos externos.
+
+## IA y búsqueda semántica
+
+Las claves están exclusivamente en **backend/.env**, excluido de Git. Los archivos `.env.example` no contienen secretos. Configuración principal:
+
+```dotenv
+JURIDIA_DATABASE_URL=
+JURIDIA_MYSQL_HOST=127.0.0.1
+JURIDIA_MYSQL_PORT=3306
+JURIDIA_AI_PROVIDER=gemini
+GEMINI_API_KEY=tu_clave_privada
+JURIDIA_GEMINI_MODEL=gemini-3.5-flash-lite
+JURIDIA_EMBED_PROVIDER=gemini
+JURIDIA_GEMINI_EMBED_MODEL=gemini-embedding-001
+JURIDIA_EMBED_DIMENSIONS=768
+JURIDIA_AI_TIMEOUT_SECONDS=30
+JURIDIA_AI_VISION_TIMEOUT_SECONDS=60
+```
+
+OpenAI también está implementado mediante Responses API con `store=false`. Para utilizarlo configura `JURIDIA_AI_PROVIDER=openai`, `JURIDIA_EMBED_PROVIDER=openai`, `OPENAI_API_KEY`, `JURIDIA_OPENAI_MODEL=gpt-4.1-mini` y `JURIDIA_OPENAI_EMBED_MODEL=text-embedding-3-small`. La clave OpenAI suministrada respondió sin saldo disponible en la última comprobación; la configuración funcional actual utiliza Gemini. La suscripción a ChatGPT/Codex no sustituye una clave API con acceso y saldo.
+
+Las respuestas estructuradas y las extracciones se validan con Pydantic. Gemini 3.5 Flash Lite usa razonamiento `LOW`, compatible según la [documentación de Google](https://ai.google.dev/gemini-api/docs/thinking). Se limitan historial, evidencia y longitud de salida. Hay cancelación de la solicitud al alcanzar 30 s en generación o 60 s en visión, sin reintentos automáticos. El chat muestra tiempo transcurrido, proveedor, duración final y método de búsqueda. Un fallo individual no bloquea las nuevas solicitudes durante un minuto; puedes reintentar explícitamente. Los saludos evitan búsquedas y contexto documental innecesarios.
+
+**Se vectorizan textos y fuentes; no se reentrenan los pesos del modelo.** En Documentos, selecciona el expediente y pulsa **Preparar búsqueda semántica** después de autorizar el envío del texto completo al proveedor indicado. Los vectores se guardan en `vector_documents`, junto con propietario, hash del contenido y perfil del modelo. Se reutilizan si el texto no cambió; al borrar un documento se eliminan sus vectores. Cambiar modelo o dimensiones exige preparar de nuevo los documentos.
+
+El catálogo público de seis resúmenes/guías ya está vectorizado en este equipo. Para prepararlo o actualizarlo sin enviar documentos privados:
 
 ```powershell
 cd backend
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
-# Solo si no existe una configuración local:
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe scripts/index_catalog.py
 ```
 
-Terminal 2, desde la raíz (detén antes cualquier servidor que use 5173):
+El chat compara vectores normalizados por similitud coseno dentro de la selección autorizada. Reutiliza embeddings de consultas durante cinco minutos, separados por cuenta y configuración. Nunca indexa documentos completos durante una respuesta. Si faltan índices o falla el servicio de embeddings, continúa con búsqueda por palabras clave y lo muestra en los detalles; los fallos de generación se muestran como errores, sin respuestas simuladas. Si configuras proveedores distintos para chat y embeddings, el chat usa palabras clave para respetar el proveedor autorizado.
+
+Esta implementación es apropiada para un MVP pequeño y funciona en MySQL sin pgvector. Límite por lote: 20 documentos, 128 fragmentos por documento y 256 en total; no guarda índices parciales. Los expedientes pueden contener más de 20 documentos: cada clic prepara el siguiente lote pendiente y conserva los anteriores. La consulta de embeddings tiene un plazo de 8 s y la preparación de 60 s. La base SQLite original se conservó; `scripts/migrate_sqlite.py` incluye los índices en la migración a MySQL.
+
+## Uso
+
+1. Crea tu cuenta y completa **Mi perfil**.
+2. Elige un trámite y crea su expediente.
+3. Añade fotos o importa documentos, revisa la lectura y los avisos.
+4. Prepara la búsqueda semántica desde **Documentos**.
+5. En **Chat**, selecciona expediente y documentos, autoriza el proveedor y pregunta. Revisa las fuentes y los detalles de la respuesta.
+6. Retoma tus consultas desde el historial y exporta lo que necesites. La presentación del trámite se realiza en el portal u oficina oficial.
+
+## Verificar
 
 ```powershell
-cd frontend
-npm ci
-$env:VITE_DATA_MODE = 'api'
-npm run dev
-```
-
-Abre `http://127.0.0.1:5173/`, crea una cuenta y un expediente. La API lee `backend/.env` automáticamente. El ejemplo utiliza SQLite en `backend/juridia.db`; esta instalación usa MySQL de XAMPP. No reemplaces un `.env` existente. Sin `JURIDIA_DATABASE_URL`, se usan las variables `JURIDIA_MYSQL_*` y el puerto 3306. La clave de sesión nunca se guarda en el almacenamiento del navegador. La contraseña debe tener entre 12 y 128 caracteres. La sesión dura 12 horas.
-
-API interactiva: `http://127.0.0.1:8000/docs`. Estado: `http://127.0.0.1:8000/api/health`.
-
-El script no cambia la política de ejecución de PowerShell. Para instalar el runtime y el modelo opcional, usa `./scripts/setup-ai.ps1`; requiere descargar varios GB. El modelo y la dirección local se configuran con `JURIDIA_AI_MODEL` y `JURIDIA_OLLAMA_URL`.
-
-## Base de datos y siguientes incrementos
-
-**Base de datos objetivo: PostgreSQL + pgvector.** Esta decisión está registrada en [`docs/decision-arquitectonica.md`](docs/decision-arquitectonica.md). El prototipo 0.3 usa MySQL/XAMPP en desarrollo local; la migración a PostgreSQL es el primer paso del siguiente incremento.
-
-SQLAlchemy admite PostgreSQL mediante `JURIDIA_DATABASE_URL`, por ejemplo `postgresql+psycopg://usuario:clave@localhost:5432/juridia`. No se incluyen credenciales. Puedes establecer las variables en `backend/.env` o en el proceso; las del proceso tienen prioridad.
-
-El DDL PostgreSQL para las tablas que usa actualmente la aplicación está en [`db/schema.postgresql.sql`](db/schema.postgresql.sql). Para crear las tablas manualmente en una base ya creada: `psql -d juridia -f db/schema.postgresql.sql`. Al iniciar, SQLAlchemy también crea las tablas que falten. Este esquema no incluye pgvector: los embeddings todavía se guardan como JSON y la dimensión vectorial está pendiente de decidir (ver `docs/decision-arquitectonica.md` §Decisión 4).
-
-El esquema `users`, `sessions`, `artifacts`, `draft_versions` es una simplificación de desarrollo, con recursos JSON y controles de propietario en la API. La nueva tabla de versiones se crea al arrancar, conservando los datos existentes. Aún no implementa el diccionario relacional completo, Alembic, RLS, pgvector, embeddings, S3, extracción aislada, trabajos persistentes ni SSE.
-
-Orden propuesto para continuar:
-
-1. Migraciones y esquema relacional definitivo de PostgreSQL; MFA administrativo, recuperación y privacidad completa.
-2. Almacenamiento privado, antivirus/aislamiento, ingesta PDF y DOCX, trabajos y borrado consistente.
-3. Elegir jurisdicciones y fuentes primarias, revisar su vigencia y habilitar administración del corpus.
-4. Incorporar embeddings locales y ampliar la evaluación del adaptador de modelo y sus citas.
-5. Evaluación RAG, pruebas de seguridad, carga, accesibilidad ampliada y recuperación antes de producción.
-
-## Validación
-
-```powershell
-# Desde frontend/
-npm run build
+cd backend
+.\.venv\Scripts\python.exe -m pytest tests -q
+cd ../frontend
 npm test
-npx playwright install chromium
-# Con la demo ejecutándose en 127.0.0.1:5173
-node scripts/verify-browser.mjs
-
-# Desde backend/
-.\.venv\Scripts\python.exe -m pytest -q
-# Con la aplicación completa ejecutándose; crea y limpia una cuenta de prueba:
-.\.venv\Scripts\python.exe scripts/verify_browser.py
-# Opcional: generación real con Ollama, con una cuenta temporal que se limpia:
-.\.venv\Scripts\python.exe scripts/verify_ai.py
+npm run build
+# Con 8000 y 5173 libres; crea y elimina su propia base temporal:
+node scripts/verify-mvp.mjs
 ```
 
-Evidencias y límites de las comprobaciones: [`Documentation/VERIFICACION-IMPLEMENTACION.md`](Documentation/VERIFICACION-IMPLEMENTACION.md).
+Las pruebas anteriores simulan solo los servicios externos de IA. Para comprobar Gemini real con fotos y texto sintéticos, en una base temporal que se elimina al terminar (consume cuota):
 
-## Documentación del proyecto
+```powershell
+cd backend
+.\.venv\Scripts\python.exe scripts/verify_cloud_ai.py --vectors
+```
 
-- `Documentation/` — entregables académicos: requisitos, arquitectura de referencia, verificación y planes de incremento.
-- `docs/` — documentación técnica de trabajo: decisiones arquitectónicas, backlog Must, trazabilidad, diagramas y guía de herramientas.
-- Guía de herramientas y estado del stack: [`docs/herramientas.md`](docs/herramientas.md).
-- Decisiones confirmadas de arquitectura: [`docs/decision-arquitectonica.md`](docs/decision-arquitectonica.md).
+## Estructura y límites
 
-## Límites de despliegue
+`backend/app/ai.py` conecta los proveedores; `legal.py` selecciona evidencia y valida citas; `vector_search.py` prepara y recupera vectores; `vector_routes.py` exige sesión y consentimiento. `catalog.py` contiene el alcance mexicano. `workflows.py` gestiona perfil, fotos e historial. `pipeline_routes.py` y `rag/` extraen PDF/DOCX/TXT localmente, sin trazas de documentos en servicios externos. `frontend/src/` contiene la interfaz.
 
-La versión compartida con Sites contiene únicamente la demostración estática de React. No publica FastAPI, cuentas, documentos de usuarios ni los archivos originales de diseño. El código fuente del frontend queda en el repositorio privado de ese Site.
+El catálogo contiene resúmenes editoriales de la Constitución, Ley General de Población y Ley Federal de Protección al Consumidor, más las tres guías. No es una colección completa ni una actualización automática de leyes. Las citas se verifican contra los pasajes proporcionados; eso no certifica la interpretación jurídica.
 
-La API es una base local de desarrollo: aún no dispone de TLS, cifrado de documentos en reposo, copias verificadas, políticas de conservación, MFA, auditoría completa, límites distribuidos o tratamiento seguro de archivos binarios. Se usan borrados transaccionales de registros activos; no se promete borrado forense del archivo SQLite ni eliminación de exportaciones ya descargadas. No desplegar esta API para datos confidenciales sin completar esas etapas.
-
-El límite de 1 MB/TXT es una decisión reversible del prototipo, no un cambio a los requisitos. Las 54 exigencias y 24 criterios originales siguen siendo la referencia; esta entrega no afirma cumplirlos todos.
-
-Referencias técnicas consultadas: [Vite](https://vite.dev/guide/), [cookies de respuesta de FastAPI](https://fastapi.tiangolo.com/advanced/response-cookies/). No son fuentes jurídicas.
-
-## Revisión del 16 de octubre de 2026
-
-- Acceso en una sola tarjeta y escritorio simplificado: consulta y expedientes recientes, sin estadísticas ni paneles promocionales repetidos.
-- Navegación con fondo claro y fuentes del sistema, sin descarga de tipografías externas.
-- Los clics en el margen interior de un diálogo ya no lo cierran; el fondo exterior y el botón de cierre conservan su función.
-- El filtro de documentos se limpia si su expediente deja de existir.
-- Se conserva el inicio local con cuentas, MySQL y Ollama mediante `./iniciar.ps1 -SegundoPlano`.
-
-El proyecto se llama **juridIA**. Las variables de configuración usan el prefijo `JURIDIA_`. Se conservan los identificadores de la base de datos existente en `.env` para mantener cuentas y documentos.
-
-## Chat de IA
-
-El inicio abre el chat de juridIA. Cada mensaje usa el modelo local de Ollama; no hay selector de respuestas preprogramadas ni sustitución por plantillas ante un error. La demostración estática no genera respuestas.
-
-Puedes iniciar un chat sin expediente. En «Contexto y documentos» puedes asociar un expediente y seleccionar archivos antes del primer mensaje. Las conversaciones se guardan por cuenta y admiten seguimiento: el modelo recibe hasta los cuatro turnos anteriores, con longitud limitada. Los turnos basados en documentos solo se reutilizan si esos documentos siguen seleccionados. «Nuevo chat» empieza un historial independiente.
-
-La interfaz conserva un formato sencillo, con lista de conversaciones, mensajes y cuadro de escritura. Enter envía; Mayús + Enter añade una línea. No hay transmisión de tokens: la respuesta aparece cuando termina la generación. El corpus jurídico oficial sigue pendiente; usar un modelo real no implica verificar la vigencia de sus afirmaciones.
+Aplicación local de desarrollo: no incluye firma electrónica, validación con RENAPO/SAT, presentación automática ni análisis forense. Un despliegue para terceros requiere HTTPS, gestión de secretos, cifrado en reposo, conservación y copias verificadas. Los datos y claves locales no deben publicarse. Las claves compartidas en el chat deben reemplazarse antes de un despliegue.

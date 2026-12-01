@@ -10,42 +10,26 @@ embedding_status='pending'; run scripts/generate_embeddings.py to populate.
 """
 import hashlib
 import os
+import secrets
 import time
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, Float, String, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .database import Base, SessionLocal
+from .database import SessionLocal
 from .models import LegalSource, SourceVersion
 
 router = APIRouter(prefix='/api/admin/sources', tags=['sources'])
 
-# Comma-separated admin emails in env; empty = any authenticated user is admin (dev only).
+# Explicit allowlist: an unconfigured installation has no source administrators.
 _ADMIN_EMAILS: set[str] = {
-    e.strip() for e in os.getenv('JURIDIA_ADMIN_EMAILS', '').split(',') if e.strip()
+    e.strip().lower() for e in os.getenv('JURIDIA_ADMIN_EMAILS', '').split(',') if e.strip()
 }
-
-
-# ── Mirrors to avoid circular import with main.py ────────────────────────────
-
-class _UserRow(Base):
-    __tablename__ = 'users'
-    __table_args__ = {'extend_existing': True}
-    id = Column(String(36), primary_key=True)
-    email = Column(String(254))
-
-
-class _SessionRow(Base):
-    __tablename__ = 'sessions'
-    __table_args__ = {'extend_existing': True}
-    token_hash = Column(String(64), primary_key=True)
-    user_id = Column(String(36))
-    expires_at = Column(Float(53))
 
 
 # ── Dependencies ─────────────────────────────────────────────────────────────
@@ -55,18 +39,29 @@ def _db():
         yield db
 
 
-def _admin(request: Request, db: Session = Depends(_db)) -> _UserRow:
+def _admin(request: Request, db: Session = Depends(_db)):
+    # Resolve the canonical models at request time. Declaring mirrors on the
+    # shared Base overwrites columns and prevents main.py from importing.
+    from .main import SessionRow, UserRow
+
     raw = request.cookies.get('juridia_session', '')
     if not raw:
         raise HTTPException(401, 'Inicia sesión para acceder.')
-    session = db.get(_SessionRow, hashlib.sha256(raw.encode()).hexdigest())
+    session = db.get(SessionRow, hashlib.sha256(raw.encode()).hexdigest())
     if not session or session.expires_at <= time.time():
         raise HTTPException(401, 'Sesión expirada.')
-    user = db.get(_UserRow, session.user_id)
+    user = db.get(UserRow, session.user_id)
     if not user:
         raise HTTPException(401, 'Sesión no disponible.')
-    if _ADMIN_EMAILS and user.email not in _ADMIN_EMAILS:
+    if not user.email or user.email.lower() not in _ADMIN_EMAILS:
         raise HTTPException(403, 'Se requiere rol de administrador.')
+    if request.method not in {'GET', 'HEAD', 'OPTIONS'} and (
+        not session.csrf or not secrets.compare_digest(
+            request.headers.get('x-csrf-token', '').encode('utf-8'),
+            session.csrf.encode('utf-8'),
+        )
+    ):
+        raise HTTPException(403, 'La sesión necesita actualizarse. Recarga la página.')
     return user
 
 

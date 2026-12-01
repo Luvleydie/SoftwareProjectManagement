@@ -4,7 +4,7 @@ Topología del grafo:
   sanitize → parse → markdown → chunk → [embed] → [persist] → END
 
 Nodos opcionales:
-  embed   — genera vectores con Ollama (activar con generate_embeddings=True)
+  embed   — rechaza la vectorización legacy; usa el flujo cloud consentido
   persist — guarda en PostgreSQL (activar con persist=True, default True)
 
 Punto de entrada rápido:
@@ -14,7 +14,7 @@ Punto de entrada rápido:
         content=open('ley.pdf', 'rb').read(),
         filename='ley.pdf',
         owner_id='uuid-del-usuario',
-        generate_embeddings=False,   # True cuando Ollama tenga el modelo embed
+        generate_embeddings=False,   # La búsqueda semántica se prepara desde Documentos
     )
 
 Acceso a todas las herramientas y utilidades:

@@ -1,4 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import VectorIndexPanel from "./VectorIndexPanel";
+import CaseTasksPanel from "./CaseTasksPanel";
+import ExtractionEditor from "./ExtractionEditor";
+import ExampleDocuments from "./ExampleDocuments";
+import DocumentReviewHistory from "./DocumentReviewHistory";
 import {
   BookOpen,
   CalendarDays,
@@ -17,6 +22,7 @@ import {
   LoaderCircle,
   History,
   RotateCcw,
+  Camera,
 } from "lucide-react";
 import type {
   Case,
@@ -34,8 +40,10 @@ import {
   id,
 } from "./domain";
 import { ContextChips, Empty, Modal, Notice, SearchField } from "./components";
-import { API_MODE } from "./api";
+import { api, API_MODE } from "./api";
 import ServiceStatus from "./ServiceStatus";
+import { DocumentReviewDialog, isPhotoDocument, PhotoUpload } from "./AccountWorkflows";
+import { aiProviderLabel, isCloudAI, isKnownAI } from "./aiProvider";
 
 export function CasesView({
   data,
@@ -53,6 +61,7 @@ export function CasesView({
   onAsk: (c: Case) => void;
 }) {
   const [filter, setFilter] = useState("Todos");
+  const [tasksCase, setTasksCase] = useState<Case | null>(null);
   const cases = data.cases.filter(
     (c) =>
       (filter === "Todos" || c.status === filter) &&
@@ -105,7 +114,7 @@ export function CasesView({
               </div>
               <p className="event-context">
                 {c.context ||
-                  "Añade el contexto de tu evento para preparar tus consultas."}
+                  "Añade el contexto de tu consulta o trámite."}
               </p>
               <div className="event-counts">
                 <FileText size={14} />
@@ -121,6 +130,7 @@ export function CasesView({
                 <button className="button primary" onClick={() => onAsk(c)}>
                   Consultar
                 </button>
+                {API_MODE && <button className="text-button" onClick={() => setTasksCase(c)}>Pendientes</button>}
               </div>
             </article>
           ))}
@@ -128,7 +138,7 @@ export function CasesView({
       ) : (
         <Empty
           title={
-            search ? "Sin coincidencias" : "Tu próximo evento empieza aquí"
+            search ? "Sin coincidencias" : "Tu primer expediente empieza aquí"
           }
           description={
             search
@@ -142,6 +152,7 @@ export function CasesView({
           }
         />
       )}
+      {tasksCase && <Modal title={tasksCase.name} onClose={() => setTasksCase(null)} wide><CaseTasksPanel key={tasksCase.id} caseId={tasksCase.id} /></Modal>}
     </>
   );
 }
@@ -153,6 +164,8 @@ export function DocumentsView({
   notify,
   caseFilter,
   setCaseFilter,
+  onRefresh,
+  health,
 }: {
   data: Workspace;
   onSave: (d: PrivateDocument) => Promise<void>;
@@ -160,11 +173,16 @@ export function DocumentsView({
   notify: (s: string) => void;
   caseFilter: string;
   setCaseFilter: (s: string) => void;
+  onRefresh: () => Promise<void>;
+  health: ServiceHealth | null;
 }) {
   const [search, setSearch] = useState("");
   const [opened, setOpened] = useState<PrivateDocument | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [photoUpload, setPhotoUpload] = useState(false);
+  const [examples, setExamples] = useState(false);
   const [uploadCase, setUploadCase] = useState(
     caseFilter || data.cases[0]?.id || "",
   );
@@ -175,23 +193,35 @@ export function DocumentsView({
       d.name.toLowerCase().includes(search.toLowerCase()),
   );
   async function upload(file?: File) {
-    if (!file) return;
+    if (!file || busy) return;
     if (!uploadCase) {
       notify("Selecciona un expediente para el documento.");
       return;
     }
-    if (!file.name.toLowerCase().endsWith(".txt")) {
-      notify(
-        "Esta primera versión admite TXT. PDF y DOCX están pendientes de integrar con extracción segura.",
-      );
+    const extension = file.name.toLowerCase().split(".").pop();
+    if (!["txt", "pdf", "docx"].includes(extension || "")) {
+      notify("Selecciona TXT, PDF o DOCX. Para imágenes utiliza Fotografiar documento.");
       return;
     }
-    if (file.size > 1024 * 1024) {
-      notify("El archivo supera el límite de 1 MB.");
+    if (!API_MODE && extension !== "txt") {
+      notify("La importación de PDF y DOCX requiere la aplicación con cuentas.");
+      return;
+    }
+    const limit = extension === "txt" ? 1 : 6;
+    if (file.size > limit * 1024 * 1024) {
+      notify(`El archivo supera el límite de ${limit} MB.`);
       return;
     }
     setBusy(true);
     try {
+      if (extension !== "txt") {
+        const imported = await api.ingestDocument(uploadCase, file);
+        await onRefresh();
+        setOpened(imported.workspace_document);
+        setAnalyzing(false);
+        notify("Documento importado. Revisa el texto extraído antes de consultarlo con IA.");
+        return;
+      }
       const text = new TextDecoder("utf-8", { fatal: true }).decode(
         await file.arrayBuffer(),
       );
@@ -231,16 +261,18 @@ export function DocumentsView({
           <Upload size={25} />
         </span>
         <div>
-          <h2>Los documentos de tu evento, en orden.</h2>
-          <p>Arrastra un archivo de texto o selecciónalo desde tu equipo.</p>
+          <h2>Tus documentos, reunidos por expediente.</h2>
+          <p>Toma una foto para leer y comparar sus datos, o importa un documento con texto.</p>
           <span className="muted small">
-            TXT UTF-8 · Hasta 1 MB · PDF, DOCX y OCR pendientes
+            Fotos JPG, PNG y WebP · TXT UTF-8 hasta 1 MB · PDF y DOCX hasta 6 MB
           </span>
+          <p className="small muted">PDF y DOCX se extraen en esta instalación. Si el PDF solo contiene imágenes, toma fotos de sus páginas para la lectura con IA.</p>
         </div>
         <div className="upload-controls">
           <select
             aria-label="Expediente para el documento"
             value={uploadCase}
+            disabled={busy}
             onChange={(e) => setUploadCase(e.target.value)}
           >
             <option value="">Selecciona expediente</option>
@@ -256,18 +288,21 @@ export function DocumentsView({
             onClick={() => input.current?.click()}
           >
             <Plus size={16} />
-            {busy ? "Leyendo…" : "Subir documento"}
+            {busy ? "Importando…" : "Subir documento"}
           </button>
+          <button className="button primary" disabled={busy || !API_MODE || !uploadCase} onClick={() => setPhotoUpload(true)}><Camera size={17} /> Fotografiar documento</button>
         </div>
         <input
           ref={input}
           type="file"
-          accept=".txt,text/plain"
+          accept={API_MODE ? ".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".txt,text/plain"}
           className="visually-hidden"
-          aria-label="Seleccionar archivo TXT"
+          aria-label="Seleccionar archivo TXT, PDF o DOCX"
           onChange={(e) => void upload(e.target.files?.[0])}
         />
       </div>
+      {API_MODE && <div className="example-entry"><span>Prueba la revisión con documentos ficticios.</span><button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button></div>}
+      <VectorIndexPanel caseId={uploadCase} documents={data.documents} disabled={busy} onBusyChange={setBusy} />
       <div className="view-toolbar">
         <SearchField
           value={search}
@@ -307,7 +342,7 @@ export function DocumentsView({
                   {Math.max(1, Math.ceil(d.size / 1024))} KB
                 </span>
               </button>
-              <span className="status green">Texto disponible</span>
+              <span className={`review-badge ${isPhotoDocument(d) ? d.review?.status === "observed" ? "clear" : "warning" : "pending"}`}>{isPhotoDocument(d) ? d.review?.status === "observed" ? "Sin diferencias detectadas" : d.scan ? "Por revisar" : "Lectura pendiente" : "Texto disponible"}</span>
               <button
                 className="button secondary"
                 onClick={() => {
@@ -330,16 +365,17 @@ export function DocumentsView({
       ) : (
         <Empty
           title="Tus documentos aparecerán aquí"
-          description="Selecciona un expediente y agrega un archivo TXT para consultar sus fragmentos."
+          description="Selecciona un expediente y agrega una foto, TXT, PDF o DOCX. Puedes comenzar desde Trámites para ver los requisitos."
         />
       )}
       <Notice>
-        Los documentos privados no son fuentes jurídicas. La revisión inicial
-        identifica palabras y fragmentos; no evalúa la validez legal del
-        contenido.
+        Las fotos se comparan con Mi perfil y otros documentos del expediente. Los avisos necesitan revisión: no acreditan autenticidad ni validez legal.
       </Notice>
-      {opened && (
-        <Modal title={opened.name} onClose={() => setOpened(null)} wide>
+      {photoUpload && <PhotoUpload cases={data.cases} initialCase={uploadCase} onClose={() => setPhotoUpload(false)} onSaved={async value => { await onRefresh(); notify(value.scan ? "Foto guardada y leída. Revisa sus observaciones." : "Foto guardada; lectura de IA pendiente. Abre el documento para reintentar."); }} health={health} />}
+      {examples && <ExampleDocuments health={health} onClose={() => setExamples(false)} onChanged={async caseId => { await onRefresh(); setUploadCase(caseId); setCaseFilter(caseId); }} />}
+      {opened && isPhotoDocument(opened) && <DocumentReviewDialog document={opened} onClose={() => setOpened(null)} onSaved={async value => { setOpened(value); await onRefresh(); }} health={health} />}
+      {opened && !isPhotoDocument(opened) && (
+        <Modal title={opened.name} onClose={() => { if (!correcting) setOpened(null); }} wide>
           <div className="document-tabs">
             <button
               className={!analyzing ? "selected" : ""}
@@ -384,14 +420,17 @@ export function DocumentsView({
           ) : (
             <pre className="document-text">{opened.text}</pre>
           )}
+          {API_MODE && <ExtractionEditor document={opened} disabled={correcting} onBusy={setCorrecting} onSaved={async value => { setOpened(value); await onRefresh(); }} />}
+          <DocumentReviewHistory document={opened} />
           <div className="modal-actions">
+            {API_MODE && <a className="button secondary" href={`/api/documents/${opened.id}/file`} download><Download size={16} /> Descargar original</a>}
             <button
               className="button secondary"
-              onClick={() => downloadText(opened.name, opened.text)}
+              onClick={() => downloadText(opened.name.replace(/\.[^.]+$/, "") + ".txt", opened.text)}
             >
               <Download size={16} /> Descargar texto
             </button>
-            <button className="button primary" onClick={() => setOpened(null)}>
+            <button className="button primary" disabled={correcting} onClick={() => setOpened(null)}>
               Cerrar
             </button>
           </div>
@@ -421,12 +460,17 @@ export function DraftsView({
   const [create, setCreate] = useState(false);
   const [opened, setOpened] = useState<Draft | null>(null);
   const [caseId, setCaseId] = useState(data.cases[0]?.id || "");
-  const [kind, setKind] = useState("Uso de recinto");
+  const [kind, setKind] = useState("Solicitud de aclaración");
   const [parties, setParties] = useState("");
   const [terms, setTerms] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"ai" | "template">("template");
+  const [consent, setConsent] = useState(false);
+  const provider = health?.ai.provider;
+  const cloudDraft = isCloudAI(provider) && mode === "ai";
+  const providerReady = isKnownAI(provider);
+  useEffect(() => { setConsent(false); }, [provider]);
   const [versions, setVersions] = useState<Draft[] | null>(null);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [preview, setPreview] = useState<Draft | null>(null);
@@ -441,11 +485,11 @@ export function DraftsView({
     finally { setHistoryBusy(false); }
   }
   async function generate() {
-    if (busy || !caseId) return;
+    if (busy || !caseId || (mode === "ai" && !providerReady) || (cloudDraft && !consent)) return;
     setBusy(true);
     setError("");
     try {
-      const draft = await onGenerate({ case_id: caseId, kind, parties, terms, mode });
+      const draft = await onGenerate({ case_id: caseId, kind, parties, terms, mode, consent });
       setCreate(false);
       setOpened(draft);
       setVersions(null); setPreview(null);
@@ -460,8 +504,9 @@ export function DraftsView({
     setBusy(true);
     setError("");
     try {
-      await onSave(value);
-      setOpened(null);
+      const saved = await onSave(value);
+      setOpened(saved);
+      setVersions(null); setPreview(null);
       setCreate(false);
       notify("Versión guardada.");
     } catch (e) {
@@ -525,7 +570,7 @@ export function DraftsView({
           description={
             data.cases.length
               ? "Organiza las partes, el servicio y las condiciones antes de redactar un acuerdo con un profesional."
-              : "Primero crea un expediente con el contexto de tu evento."
+              : "Primero crea un expediente con el contexto de tu consulta."
           }
           action={
             data.cases.length ? (
@@ -563,7 +608,7 @@ export function DraftsView({
                 Método de preparación
                 <select value={mode} onChange={(e) => setMode(e.target.value as "ai" | "template")}>
                   <option value="template">Plantilla editable · sin IA</option>
-                  <option value="ai" disabled={!health?.generation_enabled}>Redactar con IA local{!health?.generation_enabled ? " · no disponible" : ""}</option>
+                  <option value="ai" disabled={!health?.generation_enabled}>Redactar con IA{!health?.generation_enabled ? " · no disponible" : ""}</option>
                 </select>
               </label>}
               <label className="field">
@@ -581,9 +626,12 @@ export function DraftsView({
                 </select>
               </label>
               <label className="field">
-                Tipo de acuerdo
+                Tipo de escrito
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
                   {[
+                    "Solicitud de aclaración",
+                    "Descripción de hechos para queja",
+                    "Preguntas para asesoría legal",
                     "Uso de recinto",
                     "Servicio de catering",
                     "Participación de artista",
@@ -600,7 +648,7 @@ export function DraftsView({
                   maxLength={1000}
                   value={parties}
                   onChange={(e) => setParties(e.target.value)}
-                  placeholder="Organizador y proveedor"
+                  placeholder="Persona solicitante, proveedor o autoridad"
                 />
               </label>
               <label className="field full">
@@ -615,6 +663,7 @@ export function DraftsView({
               </label>
             </div>
             </fieldset>
+            {cloudDraft && <label className="consent-field"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar a {aiProviderLabel(provider)} el contexto de este expediente, las partes y las condiciones para preparar el borrador.</span></label>}
             {busy && API_MODE && mode === "ai" && (
               <p className="generation-progress" role="status">La IA está redactando el borrador. Esto puede tardar unos minutos.</p>
             )}
@@ -629,7 +678,7 @@ export function DraftsView({
               >
                 Cancelar
               </button>
-              <button className="button primary" disabled={busy}>
+              <button className="button primary" disabled={busy || (mode === "ai" && !providerReady) || (cloudDraft && !consent)}>
                 {busy && <LoaderCircle size={16} className="is-spinning" />}
                 {busy ? "Preparando…" : API_MODE && mode === "ai" ? "Generar borrador con IA" : "Crear ficha editable"}
               </button>
@@ -802,13 +851,13 @@ export function SettingsView({
         <p>
           {demo
             ? "Estás en una demostración. Los datos y archivos que añadas permanecen en la memoria de esta pestaña y se descartan al recargar; puedes exportarlos antes. No se envían a un modelo de IA."
-            : "Tus datos se guardan en la base de datos local y se vinculan a tu cuenta. Puedes buscar fragmentos y preparar plantillas sin IA, o elegir el modelo local cuando esté disponible."}
+            : `Tus datos se guardan en esta instalación y se vinculan a tu cuenta. Puedes buscar fragmentos y preparar plantillas sin IA. ${isCloudAI(health?.ai.provider) ? `Las consultas, los borradores con IA y las fotos que autorices se envían a ${aiProviderLabel(health?.ai.provider)} en la nube.` : "Comprueba la conexión para identificar el proveedor de IA antes de enviar documentos."}`}
         </p>
         <div className="settings-row">
           <div>
             <h3>Exportar mi información</h3>
             <p>
-              Descarga expedientes, documentos, consultas e historial de borradores en JSON.
+              Descarga perfil, expedientes, textos, consultas e historial en JSON. Las fotos se abren individualmente desde Documentos.
             </p>
           </div>
           <button
@@ -850,24 +899,28 @@ export function SettingsView({
         )}
       </section>
       {!demo && <ServiceStatus health={health} error={healthError} loading={healthLoading} onRefresh={onRefreshHealth} />}
-      <section className="settings-section">
-        <h2>Estado de esta primera versión</h2>
+      <section className="settings-section manual-download">
+        <div><h2>Manual de usuario</h2><p>Pasos y capturas para usar tu expediente.</p></div>
+        <div className="manual-links"><a className="button primary" href="/manual/Manual-de-usuario-juridIA.pdf" target="_blank" rel="noreferrer"><BookOpen size={17} /> Abrir manual</a><a className="button secondary" href="/manual/Manual-de-usuario-juridIA.docx" download><Download size={17} /> Word</a></div>
+      </section>
+      <details className="settings-section">
+        <summary>Funciones y límites</summary>
         <div className="capability-list">
           <span>
-            <Check size={17} /> Expedientes, documentos TXT y borradores con historial
+            <Check size={17} /> Expedientes, fotos, TXT, PDF, DOCX y borradores con historial
           </span>
           <span>
             <Check size={17} /> Consulta de fragmentos y contexto visible
           </span>
           <span>
             {demo || !health?.ai.available ? <X size={17} /> : <Check size={17} />}
-            {demo ? "Demostración sin generación de IA" : `IA local con Ollama: ${health?.ai.available ? health.ai.model : "pendiente de conexión"}`}
+            {demo ? "Demostración sin generación de IA" : `IA con ${aiProviderLabel(health?.ai.provider)}: ${health?.ai.available ? health.ai.model : "pendiente de conexión"}`}
           </span>
           <span>
-            <X size={17} /> Corpus jurídico verificado: pendiente
+            <Check size={17} /> Catálogo inicial de México con enlaces oficiales
           </span>
           <span>
-            <X size={17} /> PDF, DOCX y OCR: pendientes
+            <Check size={17} /> Lectura de fotos y comparación de datos; extracción local de texto PDF y DOCX
           </span>
           <span>
             <X size={17} /> MFA, recuperación de cuenta y administración:
@@ -879,7 +932,7 @@ export function SettingsView({
           información confidencial en producción. El diseño completo sigue en
           los documentos del proyecto.
         </p>
-      </section>
+      </details>
       <Notice />
     </div>
   );

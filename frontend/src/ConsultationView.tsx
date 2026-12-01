@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Consultation, ServiceHealth, Workspace } from "./types";
 import { downloadText, id } from "./domain";
 import { API_MODE } from "./api";
+import { aiProviderLabel, isCloudAI, isKnownAI } from "./aiProvider";
+import RequestProgress from "./RequestProgress";
+import { Scale } from "lucide-react";
 
 type Props = {
   data: Workspace;
@@ -9,7 +12,7 @@ type Props = {
   setSelectedCase: (value: string) => void;
   question: string;
   setQuestion: (value: string) => void;
-  onSubmit: (question: string, caseId: string, docs: string[], mode: "ai" | "document", conversationId?: string) => Promise<Consultation>;
+  onSubmit: (question: string, caseId: string, docs: string[], mode: "ai" | "document", conversationId?: string, consent?: boolean) => Promise<Consultation>;
   onCreateCase: () => void;
   notify: (message: string) => void;
   health: ServiceHealth | null;
@@ -22,6 +25,11 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
+  const [consent, setConsent] = useState(false);
+  const provider = health?.ai.provider;
+  const cloud = isCloudAI(provider);
+  const providerReady = isKnownAI(provider);
+  useEffect(() => { setConsent(false); }, [provider]);
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const messages = data.consultations.filter(c => (c.conversation_id || c.id) === conversation).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -30,10 +38,10 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages.length, busy]);
   async function submit() {
     const text = question.trim();
-    if (!text || busy || !API_MODE || !health?.generation_enabled) return;
+    if (!text || busy || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)) return;
     setBusy(true); setPending(text); setError(""); setQuestion("");
     try {
-      await onSubmit(text, caseId, documents.filter(docId => data.documents.some(d => d.id === docId && d.case_id === caseId)), "ai", conversation);
+      await onSubmit(text, caseId, documents.filter(docId => data.documents.some(d => d.id === docId && d.case_id === caseId)), "ai", conversation, consent);
     } catch (e) {
       setError((e as Error).message); setQuestion(text);
     } finally {
@@ -48,21 +56,25 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
       {threads.map(([threadId, first]) => <button key={threadId} disabled={busy} className={conversation === threadId ? "selected" : ""} aria-current={conversation === threadId ? "true" : undefined} onClick={() => { setConversation(threadId); setCaseId(first.case_id); setDocuments(first.input_document_ids || []); setQuestion(""); setError(""); }}>{first.question}</button>)}
     </aside>
     <section className="chat-main" aria-label="Chat con juridIA">
-      <div className="chat-status" role="status">{!API_MODE ? "El chat requiere la aplicación local con IA." : health?.generation_enabled ? "IA local conectada" : "IA no disponible. Comprueba la conexión en Configuración."}</div>
+      <div className="chat-status" role="status">{!API_MODE ? "El chat requiere la aplicación con cuentas e IA." : providerReady && health?.generation_enabled ? `${aiProviderLabel(provider)} · ${health.ai.model}` : "IA no disponible. Comprueba la conexión en Configuración; se admite Gemini u OpenAI."}
+        {API_MODE && !health?.generation_enabled && health?.ai.detail && <p>{health.ai.detail}</p>}
+      </div>
       <div className="chat-messages" role="log" aria-label="Mensajes del chat" aria-live="polite">
-        {!messages.length && !busy && <div className="chat-welcome"><h2>¿En qué puedo ayudarte?</h2><p>Escribe tu pregunta. Puedes añadir un expediente o documentos si los necesitas.</p></div>}
+        {!messages.length && !busy && <div className="chat-welcome"><div className="saul-business-card" aria-hidden="true"><Scale size={35} strokeWidth={1.3} /><span>SAUL GOODMAN<small>ATTORNEY AT LAW</small></span></div><h2>¿Qué necesitas resolver?</h2><p>Trámites de México y revisión de tus documentos.</p><div className="chat-suggestions">{["¿Cómo corrijo mi CURP?", "Quiero preparar una queja de consumo"].map(prompt => <button className="button secondary" key={prompt} onClick={() => { setQuestion(prompt); input.current?.focus(); }}>{prompt}</button>)}</div></div>}
         {messages.map(message => <div key={message.id} className="chat-turn">
           <article className="chat-message user"><strong>Tú</strong><p>{message.question}</p></article>
           <article className="chat-message assistant"><strong>{message.generation ? "juridIA" : "Búsqueda documental anterior · sin IA"}</strong><p>{message.answer}</p>
             <details><summary>Fuentes y detalles</summary>
-              {message.generation && <p>Modelo: {message.generation.model}</p>}
-              {message.citations.map((citation, i) => <blockquote key={i}><p>{citation.passage}</p><cite>{citation.title} · {citation.locator}</cite></blockquote>)}
+              {message.generation && <p>Modelo: {message.generation.model}{typeof message.generation.duration_ms === "number" && ` · Generación: ${(message.generation.duration_ms / 1000).toFixed(1)} s`}</p>}
+              {message.generation?.retrieval?.detail && <p>{message.generation.retrieval.detail}</p>}
+              {typeof message.generation?.total_duration_ms === "number" && <p>Consulta completa: {(message.generation.total_duration_ms / 1000).toFixed(1)} s</p>}
+              {message.citations.map((citation, i) => <blockquote key={i}><p>{citation.passage}</p><cite>{citation.origin === "official" && citation.url ? <a href={citation.url} target="_blank" rel="noreferrer">{citation.title}</a> : citation.title} · {citation.locator} · {citation.origin === "official" ? "Fuente oficial" : "Documento privado"}</cite></blockquote>)}
               {message.limitations?.map((limit, i) => <p key={i}>{limit}</p>)}
               <button className="button secondary" onClick={() => downloadText("juridia-chat.txt", `${message.question}\n\n${message.answer}\n\n${message.citations.map(c => `${c.title}: ${c.passage}`).join("\n")}\n\n${message.disclaimer}`)}>Exportar respuesta</button>
             </details>
           </article>
         </div>)}
-        {busy && <div className="chat-turn"><article className="chat-message user"><strong>Tú</strong><p>{pending}</p></article><p role="status">juridIA está escribiendo… La primera respuesta puede tardar mientras se carga el modelo.</p></div>}
+        {busy && <div className="chat-turn"><article className="chat-message user"><strong>Tú</strong><p>{pending}</p></article><RequestProgress provider={aiProviderLabel(provider)} /></div>}
         <div ref={end} />
       </div>
       <form className="chat-composer" onSubmit={e => { e.preventDefault(); void submit(); }}>
@@ -73,9 +85,10 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
         </details>
         <label htmlFor="chat-question">Mensaje</label>
         <textarea ref={input} id="chat-question" value={question} maxLength={4000} disabled={busy} onChange={e => setQuestion(e.target.value)} placeholder="Escribe a juridIA…" rows={3} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} />
-        <div className="chat-send"><span>Enter para enviar · Mayús + Enter para nueva línea</span><button className="button primary" disabled={busy || !question.trim() || !API_MODE || !health?.generation_enabled}>{busy ? "Respondiendo…" : "Enviar"}</button></div>
+        {cloud && <label className="consent-field"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar a {aiProviderLabel(provider)} mis mensajes, el contexto del expediente, los fragmentos seleccionados y el historial reciente de esta conversación.</span></label>}
+        <div className="chat-send"><span>Enter para enviar · Mayús + Enter para nueva línea</span><button className="button primary" disabled={busy || !question.trim() || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)}>{busy ? "Respondiendo…" : "Enviar"}</button></div>
         {error && <p className="form-error" role="alert">{error} Tu mensaje está listo para reintentar.</p>}
-        <p className="chat-disclaimer">La IA puede equivocarse. No hay fuentes jurídicas oficiales conectadas; verifica las respuestas.</p>
+        <p className="chat-disclaimer">La IA puede equivocarse. Utiliza un catálogo limitado de fuentes mexicanas; comprueba las referencias y consulta a un profesional antes de tomar una decisión.</p>
       </form>
     </section>
   </div>;

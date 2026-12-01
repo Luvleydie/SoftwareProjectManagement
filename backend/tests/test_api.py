@@ -57,16 +57,16 @@ def test_private_resource_isolation():
         assert b.get('/api/workspace').json()['cases'] == []
         assert b.put(f'/api/cases/{case["id"]}', json=case, headers=bh).status_code == 404
         assert b.delete(f'/api/documents/{doc["id"]}', headers=bh).status_code == 404
-        assert b.post('/api/consultations', json={'case_id': case['id'], 'question': 'cancelación', 'document_ids': [doc['id']]}, headers=bh).status_code == 404
+        assert b.post('/api/consultations', json={'case_id': case['id'], 'question': 'cancelación', 'consent': True, 'document_ids': [doc['id']]}, headers=bh).status_code == 404
         other_case = create_case(b, bh)
         assert b.post('/api/documents', json={**doc, 'case_id': other_case['id']}, headers=bh).status_code == 404
-        assert b.post('/api/consultations', json={'case_id': other_case['id'], 'question': 'cancelación', 'document_ids': [doc['id']]}, headers=bh).status_code == 404
+        assert b.post('/api/consultations', json={'case_id': other_case['id'], 'question': 'cancelación', 'consent': True, 'document_ids': [doc['id']]}, headers=bh).status_code == 404
 
 
 def test_evidence_is_private_context_is_snapshot_and_deletion_invalidates():
     with TestClient(app) as c:
         headers = account(c); case = create_case(c, headers); doc = create_document(c, headers, case)
-        answer = c.post('/api/consultations', json={'case_id': case['id'], 'question': '¿Qué dice sobre la cancelación?', 'mode': 'document', 'document_ids': [doc['id']]}, headers=headers)
+        answer = c.post('/api/consultations', json={'case_id': case['id'], 'question': '¿Qué dice sobre la cancelación?', 'mode': 'document', 'consent': True, 'document_ids': [doc['id']]}, headers=headers)
         assert answer.status_code == 201, answer.text
         result = answer.json()
         assert result['outcome'] == 'INSUFFICIENT_EVIDENCE'
@@ -84,7 +84,7 @@ def test_evidence_is_private_context_is_snapshot_and_deletion_invalidates():
 def test_empty_corpus_abstains_and_does_not_read_unselected_documents():
     with TestClient(app) as c:
         headers = account(c); case = create_case(c, headers); create_document(c, headers, case)
-        answer = c.post('/api/consultations', json={'case_id': case['id'], 'question': 'cancelación', 'mode': 'document', 'document_ids': []}, headers=headers).json()
+        answer = c.post('/api/consultations', json={'case_id': case['id'], 'question': 'cancelación', 'mode': 'document', 'consent': True, 'document_ids': []}, headers=headers).json()
         assert answer['outcome'] == 'INSUFFICIENT_EVIDENCE'
         assert answer['citations'] == []
 
@@ -94,7 +94,7 @@ def test_documents_cannot_be_rewritten_or_attached_to_another_case_query():
         headers = account(c); case = create_case(c, headers); doc = create_document(c, headers, case)
         assert c.post('/api/documents', json={**doc, 'text': 'Texto reemplazado'}, headers=headers).status_code == 409
         second = create_case(c, headers)
-        assert c.post('/api/consultations', json={'case_id': second['id'], 'question': 'cancelación', 'document_ids': [doc['id']]}, headers=headers).status_code == 404
+        assert c.post('/api/consultations', json={'case_id': second['id'], 'question': 'cancelación', 'consent': True, 'document_ids': [doc['id']]}, headers=headers).status_code == 404
 
 
 def test_reject_unsupported_binary_and_empty_context():
@@ -118,7 +118,7 @@ def test_draft_revision_conflict_and_case_cascade():
         assert result.status_code == 200
         assert result.json()['original_text'] == 'Texto inicial'
         assert c.delete(f'/api/cases/{case["id"]}', headers=headers).status_code == 204
-        assert c.get('/api/workspace').json() == {'cases': [], 'documents': [], 'drafts': [], 'consultations': []}
+        assert c.get('/api/workspace').json() == {'cases': [], 'documents': [], 'drafts': [], 'consultations': [], 'tasks': []}
 
 
 def test_authentication_rate_limit():
@@ -179,7 +179,7 @@ def test_local_review_never_calls_ai_and_deletes_uncited_inputs(monkeypatch):
     monkeypatch.setattr(legal, 'generate_json', lambda *args: pytest.fail('Document mode must not call AI'))
     with TestClient(app) as c:
         headers = account(c); case = create_case(c, headers); doc = create_document(c, headers, case)
-        result = c.post('/api/consultations', json={'case_id': case['id'], 'question': 'seguros', 'document_ids': [doc['id']], 'mode': 'document'}, headers=headers)
+        result = c.post('/api/consultations', json={'case_id': case['id'], 'question': 'seguros', 'consent': True, 'document_ids': [doc['id']], 'mode': 'document'}, headers=headers)
         assert result.status_code == 201
         assert result.json()['citations'] == []
         assert 'generation' not in result.json()
@@ -192,7 +192,7 @@ def test_ai_validated_citations_and_provider_failure(monkeypatch):
     from app.ai import AIError
     with TestClient(app) as c:
         headers = account(c); case = create_case(c, headers); doc = create_document(c, headers, case)
-        payload = {'case_id': case['id'], 'question': 'cancelación', 'document_ids': [doc['id']], 'mode': 'ai'}
+        payload = {'case_id': case['id'], 'question': 'cancelación', 'consent': True, 'document_ids': [doc['id']], 'mode': 'ai'}
         def fake_generation(*args):
             return legal.ConsultationOutput(answer='El documento deja el anticipo por acordar.', cited_passage_ids=['p1'], limitations=[], out_of_scope=False), {'provider': 'test', 'model': 'test', 'generated_at': '2026-10-15T00:00:00Z'}
         monkeypatch.setattr(legal, 'generate_json', fake_generation)
@@ -221,7 +221,7 @@ def test_chat_history_is_private_bounded_and_optional_case(monkeypatch):
     with TestClient(app) as a, TestClient(app) as b:
         ah = account(a, 'ChatAna'); bh = account(b, 'ChatBeto')
         thread = str(uuid4())
-        payload = {'question': 'Mi evento se llama Aurora.', 'conversation_id': thread}
+        payload = {'consent': True, 'question': 'Mi evento se llama Aurora.', 'conversation_id': thread}
         first = a.post('/api/consultations', json=payload, headers=ah)
         assert first.status_code == 201
         assert first.json()['case_id'] == ''
@@ -234,4 +234,4 @@ def test_chat_history_is_private_bounded_and_optional_case(monkeypatch):
         assert seen[-1]['conversation_history'] == []
         assert len(a.get('/api/workspace').json()['cases']) == 0
         case = create_case(a, ah); doc = create_document(a, ah, case)
-        assert a.post('/api/consultations', json={**payload, 'document_ids': [doc['id']]}, headers=ah).status_code == 404
+        assert a.post('/api/consultations', json={**payload, 'consent': True, 'document_ids': [doc['id']]}, headers=ah).status_code == 404

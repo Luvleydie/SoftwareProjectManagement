@@ -58,9 +58,9 @@ def persist_node(state: PipelineState) -> dict:
         # Asegurar que la tabla existe
         Base.metadata.create_all(engine, tables=[IngestedDocument.__table__], checkfirst=True)
     except ImportError as exc:
-        return _fail(f'No se pudo importar la configuración de BD: {exc}', 'DB_IMPORT_ERROR')
+        return _fail('No se pudo cargar la configuración de la base de datos.', 'DB_IMPORT_ERROR')
     except Exception as exc:
-        return _fail(f'Error de conexión a BD: {exc}', 'DB_CONNECTION_ERROR')
+        return _fail('No se pudo conectar a la base de datos.', 'DB_CONNECTION_ERROR')
 
     try:
         with SessionLocal() as db:
@@ -116,12 +116,12 @@ def persist_node(state: PipelineState) -> dict:
             db.commit()
 
     except Exception as exc:
-        return _fail(f'Error al persistir: {exc}', 'PERSIST_ERROR')
+        return _fail('No se pudo guardar el documento. Comprueba la conexión y si ya existe.', 'PERSIST_ERROR')
 
     elapsed = round((time.monotonic() - start) * 1000)
     steps.append({
         'step': 'persist', 'status': 'ok', 'duration_ms': elapsed,
-        'detail': f'Documento {document_id} guardado en PostgreSQL',
+        'detail': f'Documento {document_id} guardado en la base configurada',
     })
 
     return {

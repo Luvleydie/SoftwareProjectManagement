@@ -10,6 +10,7 @@ To activate embeddings later:
   5. Execute scripts/generate_embeddings.py to populate existing versions.
 """
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, JSON
+from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import relationship
 
 from .database import Base  # shared declarative base
@@ -65,7 +66,7 @@ class SourceVersion(Base):
     last_reform = Column(String(20), nullable=True)     # Date of last reform included
     provenance_url = Column(String(500), nullable=True) # Source URL for audit
     # Full plain text of the source (TXT, extracted from PDF/DOCX in Incremento 3)
-    text = Column(Text, nullable=False)
+    text = Column(Text().with_variant(MEDIUMTEXT(), 'mysql', 'mariadb'), nullable=False)
     # Chunked passages for retrieval (populated by ingestion worker, Incremento 3)
     chunks = Column(JSON, nullable=True)                # list[{chunk_id, text, locator}]
     # Embedding placeholder — replace with pgvector column in Incremento 3

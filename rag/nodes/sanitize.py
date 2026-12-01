@@ -9,6 +9,8 @@ Verificaciones deterministas (sin heurísticas ni IA):
 """
 import hashlib
 import time
+import io
+import zipfile
 
 from ..state import PipelineState, MIME_TO_DOCTYPE
 
@@ -47,7 +49,19 @@ def _detect_mime(content: bytes, filename: str) -> str:
         for offset, magic in signatures:
             if content[offset:offset + len(magic)] == magic:
                 if mime.startswith('application/vnd.openxmlformats'):
-                    if b'word/' not in content[:4096]:
+                    try:
+                        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                            entries = archive.infolist()
+                            names = {entry.filename for entry in entries}
+                            if 'word/document.xml' not in names:
+                                continue
+                            if len(entries) > 1000 or sum(entry.file_size for entry in entries) > 24 * 1024 * 1024:
+                                raise ValueError('El DOCX descomprimido supera el límite de 24 MB o 1000 entradas.')
+                            if any(entry.flag_bits & 1 or entry.file_size > 12 * 1024 * 1024 for entry in entries):
+                                raise ValueError('El DOCX contiene entradas protegidas o demasiado grandes.')
+                            if any('vbaproject' in name.lower() for name in names):
+                                raise ValueError('El DOCX contiene macros no admitidas.')
+                    except zipfile.BadZipFile:
                         continue
                 return mime
     # Intentar detectar como texto plano

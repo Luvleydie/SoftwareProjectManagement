@@ -1,0 +1,81 @@
+"""Isolated browser-test server. Uses deterministic AI; never reads a real key.
+
+Only launched by frontend/scripts/verify-mvp.mjs with a new database in tmp/.
+This module is a test harness, never an application entrypoint for user data.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import sys
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--database', required=True)
+    parser.add_argument('--port', type=int, default=8000)
+    args = parser.parse_args()
+    root = Path(__file__).resolve().parents[2]
+    database = Path(args.database).resolve()
+    if database.parent != (root / 'tmp').resolve() or not database.name.startswith('mvp-browser-') or database.exists():
+        raise SystemExit('Use a new tmp/mvp-browser-*.db database. Existing databases are never opened.')
+    database.parent.mkdir(parents=True, exist_ok=True)
+    # Set before importing database/app; dotenv cannot overwrite these values.
+    os.environ['JURIDIA_DATABASE_URL'] = 'sqlite:///' + database.as_posix()
+    os.environ['JURIDIA_AI_PROVIDER'] = 'openai'
+    os.environ['OPENAI_API_KEY'] = ''
+    os.environ['GEMINI_API_KEY'] = ''
+    os.environ['JURIDIA_EMBED_PROVIDER'] = 'openai'
+    os.environ['JURIDIA_EMBED_DIMENSIONS'] = '3'
+    os.environ['JURIDIA_OPENAI_MODEL'] = 'prueba-mock-sin-red'
+    os.environ['JURIDIA_ADMIN_EMAILS'] = ''
+    os.environ['JURIDIA_ALLOWED_ORIGINS'] = 'http://127.0.0.1:5173,http://localhost:5173'
+    sys.path.insert(0, str(root / 'backend'))
+
+    import uvicorn
+    from app import main as application
+    from app import workflows, legal, vector_search
+    from app.examples import EXAMPLES, example_fields, make_example_image
+
+    generation = {'provider': 'test-fixture', 'model': 'prueba-mock-sin-red',
+                  'generated_at': '2026-11-22T12:00:00+00:00'}
+
+    def status():
+        return {'available': True, 'configured': True, 'verified': True, 'provider': 'openai',
+                'model': 'prueba-mock-sin-red', 'detail': 'PRUEBA AUTOMATIZADA: proveedor simulado, sin red.'}
+
+    # Only this isolated test harness recognizes the exact generated fixture bytes.
+    # Production extraction always goes through the configured cloud provider.
+    example_images = {hashlib.sha256(make_example_image(item['scenario'])).hexdigest():
+                      item['scenario'] for item in EXAMPLES}
+
+    def scan(_image_bytes, _mime_type):
+        scenario = example_images.get(hashlib.sha256(_image_bytes).hexdigest(), 'matching')
+        printed = example_fields(scenario)
+        fields = {key: printed[key] for key in ('full_name', 'curp', 'birth_date', 'address', 'expiry_date')}
+        return ({'readable': True, 'document_kind': 'identification', **fields,
+                 'confidence': .96, 'warnings': [],
+                 'summary': 'Lectura simulada exclusivamente para pruebas de interfaz.',
+                 'text': 'DOCUMENTO SINTÉTICO DE PRUEBA. ' + '. '.join(fields.values())}, generation)
+
+    def generate(_system, data, schema, **_kwargs):
+        if schema is legal.ConsultationOutput:
+            passages = data.get('official_legal_sources', [])
+            value = {'answer': 'Respuesta de prueba automatizada. Puedes organizar tus documentos y revisar las fuentes oficiales del catálogo antes de continuar.',
+                     'cited_passage_ids': [passages[0]['passage_id']] if passages else [],
+                     'limitations': ['Respuesta simulada para comprobar la interfaz; no es asesoría.'], 'out_of_scope': False}
+        else:
+            value = {'text': 'BORRADOR DE PRUEBA. Este contenido simulado comprueba la persistencia del editor sin usar un proveedor externo.',
+                     'limitations': ['Contenido de prueba automatizada.']}
+        return schema.model_validate(value), dict(generation)
+
+    application.ai_status = status
+    workflows.scan_image = scan
+    legal.generate_json = generate
+    vector_search.embed_texts = lambda texts, **_kwargs: [[1.0, 0.0, 0.0] for _ in texts]
+    vector_search._key = lambda _config: 'mock-fixture-no-network'
+    uvicorn.run(application.app, host='127.0.0.1', port=args.port, log_level='warning')
+
+
+if __name__ == '__main__':
+    main()

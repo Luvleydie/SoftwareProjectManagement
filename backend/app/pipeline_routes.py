@@ -13,13 +13,17 @@ La lógica del pipeline vive en rag/; estas rutas solo son el adaptador HTTP.
 import hashlib
 import os
 import sys
-import time
+from datetime import datetime, timezone
+from threading import BoundedSemaphore
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
-from sqlalchemy import Column, Float, String, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
-from .database import Base, SessionLocal
+from .database import SessionLocal
 from .pipeline_models import IngestedDocument
 
 # Agregar rag/ al path para importar el grafo
@@ -30,24 +34,8 @@ if _rag_dir not in sys.path:
 
 router = APIRouter(prefix='/api/pipeline', tags=['pipeline'])
 
-MAX_UPLOAD_SIZE = int(os.getenv('JURIDIA_MAX_UPLOAD_MB', '20')) * 1024 * 1024
-
-
-# ── Auth mirrors (evitar import circular con main.py) ────────────────────────
-
-class _UserRow(Base):
-    __tablename__ = 'users'
-    __table_args__ = {'extend_existing': True}
-    id = Column(String(36), primary_key=True)
-    email = Column(String(254))
-
-
-class _SessionRow(Base):
-    __tablename__ = 'sessions'
-    __table_args__ = {'extend_existing': True}
-    token_hash = Column(String(64), primary_key=True)
-    user_id = Column(String(36))
-    expires_at = Column(Float(53))
+MAX_UPLOAD_SIZE = min(6, max(1, int(os.getenv('JURIDIA_MAX_UPLOAD_MB', '6')))) * 1024 * 1024
+_pipeline_slots = BoundedSemaphore(2)
 
 
 def _db():
@@ -55,17 +43,11 @@ def _db():
         yield db
 
 
-def _auth(request: Request, db: Session = Depends(_db)) -> _UserRow:
-    raw = request.cookies.get('juridia_session', '')
-    if not raw:
-        raise HTTPException(401, 'Inicia sesión para acceder.')
-    session = db.get(_SessionRow, hashlib.sha256(raw.encode()).hexdigest())
-    if not session or session.expires_at <= time.time():
-        raise HTTPException(401, 'Sesión expirada.')
-    user = db.get(_UserRow, session.user_id)
-    if not user:
-        raise HTTPException(401, 'Sesión no disponible.')
-    return user
+def _auth(request: Request, db: Session = Depends(_db)):
+    # Resolve the canonical dependency after main.py has initialized its models.
+    # This applies both private ownership and the same CSRF rule as all writes.
+    from .main import identity
+    return identity(request, db)[0]
 
 
 # ── POST /api/pipeline/ingest ────────────────────────────────────────────────
@@ -73,9 +55,11 @@ def _auth(request: Request, db: Session = Depends(_db)) -> _UserRow:
 @router.post('/ingest', status_code=201)
 async def ingest_document(
     file: UploadFile = File(..., description='Archivo PDF, DOCX o TXT'),
-    source_version_id: str | None = Query(None),
+    source_version_id: UUID | None = Query(None),
+    case_id: UUID | None = Query(None),
+    request: Request = None,
     db: Session = Depends(_db),
-    user: _UserRow = Depends(_auth),
+    user=Depends(_auth),
 ):
     """Pipeline determinista de ingesta via LangGraph.
 
@@ -84,15 +68,33 @@ async def ingest_document(
     2. **parse** — extracción determinista de texto y estructura
     3. **markdown** — conversión a Markdown con front-matter y TOC
     4. **chunk** — segmentación con overlap, IDs deterministas
-    5. **persist** — guardado en PostgreSQL
+    5. **persist** — guardado privado en la base configurada
 
     Cada paso puede cortocircuitar a END si falla.
     """
-    content = await file.read()
-    filename = file.filename or 'unknown'
+    try:
+        content = await file.read(MAX_UPLOAD_SIZE + 1)
+    finally:
+        await file.close()
+    filename = (file.filename or 'unknown').replace('\\', '/').rsplit('/', 1)[-1]
+    if not filename or len(filename) > 500 or any(ord(c) < 32 for c in filename):
+        raise HTTPException(422, 'Nombre de archivo no válido.')
 
     if len(content) > MAX_UPLOAD_SIZE:
         raise HTTPException(413, f'Excede el límite de {MAX_UPLOAD_SIZE // (1024 * 1024)} MB.')
+
+    if source_version_id:
+        from .sources import _admin
+        from .models import SourceVersion
+        _admin(request, db)
+        if not db.get(SourceVersion, str(source_version_id)):
+            raise HTTPException(404, 'Versión jurídica no disponible.')
+
+    from .main import identity, owned, validate_publication, save_artifact
+    from .records import DocumentFile, record_activity
+    if case_id:
+        owned(db, str(case_id), user.id, 'cases')
+    owner_id, token_hash = user.id, identity(request, db)[1].token_hash
 
     # Deduplicación rápida
     sha256 = hashlib.sha256(content).hexdigest()
@@ -109,24 +111,68 @@ async def ingest_document(
     # Ejecutar grafo LangGraph
     from rag.graph import run_pipeline
 
-    result = run_pipeline(
-        content,
-        filename,
-        owner_id=user.id,
-        source_version_id=source_version_id or '',
-        max_file_size=MAX_UPLOAD_SIZE,
-        persist=True,
-    )
+    if not _pipeline_slots.acquire(blocking=False):
+        raise HTTPException(429, 'Hay otros documentos en proceso. Inténtalo de nuevo en un momento.')
+    db.rollback()
+    try:
+        result = await run_in_threadpool(
+            run_pipeline, content, filename, owner_id=owner_id,
+            source_version_id=str(source_version_id) if source_version_id else '',
+            max_file_size=MAX_UPLOAD_SIZE, persist=False,
+        )
+    finally:
+        _pipeline_slots.release()
 
     if result.get('status') == 'failed':
-        raise HTTPException(422, {
+        status_code = 409 if result.get('error_code') == 'DUPLICATE_FILE' else 422
+        raise HTTPException(status_code, {
             'detail': result.get('error_message', 'Error en el pipeline.'),
             'code': result.get('error_code', 'PIPELINE_ERROR'),
             'steps': result.get('steps', []),
         })
 
+    # Publish all representations in one transaction after checking the session
+    # and case again; parsing does not keep a MySQL transaction open.
+    user = validate_publication(db, owner_id, token_hash, str(case_id) if case_id else '', [])
+    identifier, now = str(uuid4()), datetime.now(timezone.utc)
+    markdown = result.get('markdown', '')
+    if not markdown.strip() or len(markdown.encode('utf-8')) > 2 * 1024 * 1024:
+        raise HTTPException(422, 'El texto extraído está vacío o supera 2 MB. Divide el archivo; para páginas escaneadas usa fotografías.')
+    row = IngestedDocument(
+        id=identifier, owner_id=owner_id, original_filename=filename,
+        sha256=sha256, detected_type=result['detected_type'], file_size=len(content),
+        title=result.get('title', '')[:500], total_pages=result.get('total_pages', 0),
+        word_count=result.get('word_count', 0), char_count=result.get('char_count', 0),
+        sections_count=len(result.get('sections', [])), language_hint=result.get('language_hint', 'es'),
+        markdown=markdown, markdown_size=len(markdown.encode('utf-8')),
+        chunks=result.get('chunks', []), total_chunks=result.get('total_chunks', 0),
+        avg_chunk_size=result.get('avg_chunk_size', 0), status='completed',
+        pipeline_version=result.get('pipeline_version', '1.1.0'), steps=result.get('steps', []),
+        duration_total_ms=result.get('duration_total_ms', 0), processed_at=now,
+        source_version_id=str(source_version_id) if source_version_id else None,
+    )
+    db.add(row)
+    document = None
+    try:
+        if case_id:
+            mime = result['detected_mime']
+            document = {'id': identifier, 'case_id': str(case_id), 'name': filename,
+                        'size': len(content), 'text': markdown, 'kind': 'other',
+                        'mime_type': mime, 'created_at': now.isoformat(), 'ingestion_id': identifier}
+            db.add(DocumentFile(document_id=identifier, owner_id=owner_id,
+                                case_id=str(case_id), mime_type=mime, content=content))
+            save_artifact(db, document, user, 'documents')
+        else:
+            record_activity(db, owner_id, 'documents.imported', 'Importaste un documento a tu biblioteca privada.')
+            db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(409, 'No se pudo guardar el documento. Puede haberse importado ya; actualiza la lista e inténtalo de nuevo.') from None
+    result.update(document_id=identifier, status='completed', processed_at=now.isoformat())
+
     # Respuesta limpia (sin raw_content)
     return {
+        'workspace_document': document,
         'document_id': result.get('document_id'),
         'original_filename': result.get('original_filename'),
         'sha256': result.get('sha256'),
@@ -157,7 +203,7 @@ def list_documents(
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: Session = Depends(_db),
-    user: _UserRow = Depends(_auth),
+    user=Depends(_auth),
 ):
     query = select(IngestedDocument).where(IngestedDocument.owner_id == user.id)
     if status:
@@ -185,7 +231,7 @@ def list_documents(
 # ── GET /api/pipeline/documents/{id} ─────────────────────────────────────────
 
 @router.get('/documents/{document_id}')
-def get_document(document_id: str, db: Session = Depends(_db), user: _UserRow = Depends(_auth)):
+def get_document(document_id: str, db: Session = Depends(_db), user=Depends(_auth)):
     doc = db.get(IngestedDocument, document_id)
     if not doc or doc.owner_id != user.id:
         raise HTTPException(404, 'Documento no encontrado.')
@@ -217,7 +263,7 @@ def get_document(document_id: str, db: Session = Depends(_db), user: _UserRow = 
 # ── GET /api/pipeline/documents/{id}/markdown ────────────────────────────────
 
 @router.get('/documents/{document_id}/markdown')
-def get_markdown(document_id: str, db: Session = Depends(_db), user: _UserRow = Depends(_auth)):
+def get_markdown(document_id: str, db: Session = Depends(_db), user=Depends(_auth)):
     doc = db.get(IngestedDocument, document_id)
     if not doc or doc.owner_id != user.id:
         raise HTTPException(404, 'Documento no encontrado.')
@@ -227,7 +273,7 @@ def get_markdown(document_id: str, db: Session = Depends(_db), user: _UserRow = 
 # ── GET /api/pipeline/documents/{id}/chunks ──────────────────────────────────
 
 @router.get('/documents/{document_id}/chunks')
-def get_chunks(document_id: str, db: Session = Depends(_db), user: _UserRow = Depends(_auth)):
+def get_chunks(document_id: str, db: Session = Depends(_db), user=Depends(_auth)):
     doc = db.get(IngestedDocument, document_id)
     if not doc or doc.owner_id != user.id:
         raise HTTPException(404, 'Documento no encontrado.')
@@ -243,9 +289,12 @@ def get_chunks(document_id: str, db: Session = Depends(_db), user: _UserRow = De
 # ── DELETE /api/pipeline/documents/{id} ──────────────────────────────────────
 
 @router.delete('/documents/{document_id}', status_code=204)
-def delete_document(document_id: str, db: Session = Depends(_db), user: _UserRow = Depends(_auth)):
+def delete_document(document_id: str, db: Session = Depends(_db), user=Depends(_auth)):
     doc = db.get(IngestedDocument, document_id)
     if not doc or doc.owner_id != user.id:
         raise HTTPException(404, 'Documento no encontrado.')
+    from .main import Artifact, delete_document as delete_workspace_document
+    if db.get(Artifact, document_id):
+        return delete_workspace_document(UUID(document_id), auth=(user, None), db=db)
     db.delete(doc)
     db.commit()

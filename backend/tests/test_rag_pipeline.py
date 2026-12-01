@@ -2,33 +2,60 @@ import sys
 from pathlib import Path
 
 import httpx
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from rag.embedder import check_model
+from rag.config import embedding_model, ollama_url
+from rag.embedder import check_model, embed
+from rag.nodes.embed import embed_node
 from rag.parser import parse
 
 
-def test_model_check_uses_digest_from_local_ollama_tags(monkeypatch):
+def test_legacy_embedding_entry_points_reject_without_network(monkeypatch):
+    monkeypatch.setenv("JURIDIA_AI_PROVIDER", "ollama")
     monkeypatch.setenv("JURIDIA_EMBED_MODEL", "all-minilm:latest")
-    monkeypatch.setattr("rag.embedder.ollama_url", lambda: "http://127.0.0.1:11434")
-
     def handle(request):
-        if request.url.path == "/api/show":
-            return httpx.Response(200, json={"name": "all-minilm:latest"})
-        return httpx.Response(
-            200,
-            json={
-                "models": [
-                    {"name": "all-minilm:latest", "digest": "verified-digest"}
-                ]
-            },
-        )
-
+        pytest.fail('Legacy embeddings must not contact any provider')
     with httpx.Client(transport=httpx.MockTransport(handle)) as client:
-        assert check_model(client) == "verified-digest"
+        for action in (lambda: check_model(client), lambda: embed(client, 'Documento privado'),
+                       ollama_url, embedding_model):
+            with pytest.raises(RuntimeError, match='Gemini u OpenAI'):
+                action()
+
+
+def test_embedding_node_rejects_old_flag_before_opening_network(monkeypatch):
+    monkeypatch.setattr(httpx, 'Client', lambda **_kwargs: pytest.fail('No network client expected'))
+    original = {'status': 'chunked', 'generate_embeddings': True,
+                'chunks': [{'text': 'Documento privado'}], 'steps': []}
+    result = embed_node(original)
+    assert result['status'] == result['embedding_status'] == 'failed'
+    assert result['error_code'] == 'LEGACY_EMBEDDING_DISABLED'
+    assert result['embedded_count'] == 0
+    assert 'embedding_model' not in result
+    assert 'autoriza' in result['error_message']
+    assert original['chunks'] == [{'text': 'Documento privado'}] and original['steps'] == []
+
+
+def test_embedding_node_keeps_local_ingestion_available(monkeypatch):
+    monkeypatch.setattr(httpx, 'Client', lambda **_kwargs: pytest.fail('No network client expected'))
+    result = embed_node({'status': 'chunked', 'generate_embeddings': False,
+                         'chunks': [{'text': 'Documento privado'}], 'steps': []})
+    assert result['embedding_status'] == 'pending' and result['embedded_count'] == 0
+    assert result['steps'][0]['status'] == 'skipped'
+    assert 'error_code' not in result and 'status' not in result
+
+
+def test_full_pipeline_does_not_persist_when_legacy_embedding_requested(monkeypatch):
+    from rag import graph
+    monkeypatch.setattr(graph, 'persist_node', lambda _state: pytest.fail('Failed embedding cannot be persisted'))
+    result = graph.run_pipeline(b'Documento sintetico para comprobar la ingesta.', 'prueba.txt',
+                                persist=True, generate_embeddings=True)
+    assert result['status'] == 'failed'
+    assert result['error_code'] == 'LEGACY_EMBEDDING_DISABLED'
+    assert result['chunks'] and result['steps'][-1]['step'] == 'embed'
 
 
 def test_parser_recognizes_bold_article_headings_and_keeps_preamble():

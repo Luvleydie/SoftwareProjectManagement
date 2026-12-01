@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from .config import EMBEDDING_DIMENSION, TOKEN_BUDGET, OVERLAP_RATIO
 from .parser import ParsedUnit
 
-# Approximate tokens: split on whitespace (good enough for all-minilm).
+# Approximate token estimate for the legacy text chunker.
 def _token_count(text: str) -> int:
     return len(text.split())
 

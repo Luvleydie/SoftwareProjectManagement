@@ -3,6 +3,8 @@
 Re-exporta las utilidades de los módulos legacy (chunker, parser, embedder,
 repository, validator) con una interfaz estable. Los nodos LangGraph importan
 desde aquí para evitar acoplar directamente a los módulos internos.
+Las funciones legacy de embedding están deshabilitadas: usa el índice cloud
+autenticado de la aplicación, con consentimiento explícito por expediente.
 
 Uso típico
 ----------
@@ -31,7 +33,7 @@ from .parser import parse as parse_markdown_law, ParsedUnit
 # ── Chunker basado en unidades parseadas (versión legacy standalone) ─────────
 from .chunker import build_chunks, Chunk
 
-# ── Cliente de embeddings Ollama ────────────────────���────────────────────────
+# Compatibilidad del embedder retirado: falla sin red y remite al flujo consentido.
 from .embedder import embed, check_model as check_embedding_model
 
 # ── Repositorio PostgreSQL (ingestion_runs, legal_chunks, source_versions) ───

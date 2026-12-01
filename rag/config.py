@@ -55,17 +55,27 @@ def database_url() -> str:
     return f"postgresql+psycopg://{user}:{password}@{host}:{port}/{name}"
 
 
+LEGACY_EMBEDDING_NOTICE = (
+    'La generación de embeddings del pipeline antiguo está deshabilitada. '
+    'Usa Documentos → Preparar búsqueda semántica con Gemini u OpenAI '
+    'y autoriza el envío de los documentos seleccionados. '
+    'La importación local funciona con generate_embeddings=False.'
+)
+
+
 def ollama_url() -> str:
-    return os.getenv("JURIDIA_OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    """Retired compatibility function; never return a local inference endpoint."""
+    raise RuntimeError(LEGACY_EMBEDDING_NOTICE)
 
 
 def embedding_model() -> str:
-    # Separate variable from the generative model to avoid mixing responsibilities.
-    return os.getenv("JURIDIA_EMBED_MODEL", "all-minilm:latest")
+    """Retired model profile; never substitute a cloud model implicitly."""
+    raise RuntimeError(LEGACY_EMBEDDING_NOTICE)
 
 
 # ── Immutable profile constants ───────────────────────────────────────────────
-# Changing any of these requires a new ingestion run (idempotency key).
+# Historical PostgreSQL profile only, preserved for existing metadata.
+# The active cloud index uses app.vector_search and its independent profile.
 EMBEDDING_DIMENSION: int = 384
 PARSER_VERSION: str = "1.1"
 CHUNKER_VERSION: str = "1.0"

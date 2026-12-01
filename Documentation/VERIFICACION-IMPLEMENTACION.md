@@ -1,4 +1,109 @@
-# Verificación de la base local · 15 de octubre de 2026
+# Verificación de la integración
+
+## Verificación actual · 27 de noviembre de 2026
+
+Se mantuvo la base de `origin/main` 3b7526e, confirmada con fetch. No se descartaron cambios locales ni se publicó al repositorio remoto.
+
+- Backend: **119 pruebas aprobadas** en bases temporales, incluidos aislamiento, CSRF, fechas inválidas, conflictos de revisión, exportación/borrado de pendientes y correcciones de texto/fotos con original preservado. Las consultas e índices dependientes se descartan al corregir; una lectura fallida conserva la corrección anterior.
+- Frontend: **12 pruebas aprobadas** y compilación TypeScript/Vite correcta. **14 recorridos de navegador aprobados**, con persistencia tras recargar, índice semántico, citas, corrección de lectura, pendientes y recuperación de borradores como versión nueva. Sin errores JavaScript en esos recorridos; sin desbordamiento en las pantallas comprobadas a 390 y 320 píxeles.
+- IA real sobre la instalación MySQL: Gemini `gemini-3.5-flash-lite`, embeddings de **768 dimensiones**, recuperación vectorial del folio sintético, cita privada validada y respuesta en **3010 ms**. Frontend HTTP 200 y proveedor verificado. La cuenta temporal y sus registros se eliminaron al finalizar. No se enviaron documentos reales del usuario.
+- Frontend: ilustración SVG original del coche amarillo con puerta roja y desierto; tarjeta de Saul; menos frases decorativas; funciones y límites plegables. Los cuatro textos retirados siguen fuera de la interfaz.
+- Manual: PDF y Word de 14 páginas, capturas de datos sintéticos, instrucciones de uso, privacidad, solución de problemas y arranque. Generado con el runtime de documentos y revisado tras renderizar; acceso desde Configuración.
+- Servicios: MySQL 3306, API 8000 y frontend 5173. Apache conserva 80/443. Arranque con `iniciar.cmd`, sin activar manualmente el entorno ni usar Ollama.
+
+Evidencia local: `tmp/nov27-backend.log`, `tmp/nov27-browser.log`, `tmp/mvp-browser-results.json`, `tmp/nov27-live-gemini.log` y `tmp/manual-render/`. Capturas reproducibles en `Documentation/manual-assets/`; generador editable en `Documentation/build_user_manual.py`. Los avisos de deprecación de LangGraph continúan; no son fallos de prueba. Los tiempos de IA son una medición, no una garantía de latencia. Cámara física, carga concurrente de producción, MFA y recuperación de cuentas quedan fuera de lo comprobado.
+
+## Verificación anterior · 25 de noviembre de 2026
+
+Configuración activa: Gemini `gemini-3.5-flash-lite` con razonamiento `LOW`; embeddings `gemini-embedding-001` de 768 dimensiones. Inicio con `iniciar.cmd`, sin Ollama. Se retiró también el adaptador local y el instalador; la API rechaza proveedores locales incluso iniciada directamente. MySQL de XAMPP conserva el puerto 3306 y Apache 80/443; frontend 5173 y API 8000.
+
+| Comprobación | Resultado observado |
+| --- | --- |
+| Backend | 112 pruebas aprobadas en base temporal; proveedores externos simulados; rechazo de Ollama, reintento inmediato, lotes de más de 20 documentos y bloqueo de embeddings legados |
+| Migración de vectores | 9 pruebas de migración repetidas con índices públicos y privados; copia íntegra, idempotencia y conflictos |
+| Frontend | 12 pruebas aprobadas; TypeScript y Vite compilaron |
+| Navegador | 11 recorridos aprobados; índice con consentimiento y consulta vectorial incluidos; cero errores JavaScript; proveedores simulados |
+| Gemini real | Foto sintética: nombre, CURP y fechas extraídos; discrepancia al cambiar perfil; 13053 ms |
+| Embeddings reales | Catálogo de 6 resúmenes/guías y 2 documentos sintéticos preparados; 768 dimensiones |
+| Chat RAG real | Recuperó el folio sintético MX-7281, produjo cita privada y cita oficial validadas y persistió la consulta; 2746 ms incluyendo recuperación |
+| Prueba real completa | 14 comprobaciones aprobadas, SQLite temporal eliminada; duración total 20628 ms |
+| Aplicación encendida con MySQL real | Frontend HTTP 200; cuenta temporal, documento TXT, índice 768, chat vectorial con cita privada y consulta persistida. Gemini 3.5 Flash Lite verificado; 2428 ms. Cuenta y registros sintéticos eliminados al terminar |
+| MySQL y catálogo | Tabla vector_documents creada y 6 entradas públicas indexadas con Gemini; no se indexaron documentos privados del usuario automáticamente |
+| Aislamiento | Solo documentos seleccionados del propietario; cambios de contenido/modelo invalidan índices; borrado elimina vectores; publicación atómica |
+| Latencia y errores | Plazo absoluto de 30 s para generación, 60 s para foto, 8 s para embedding de consulta; sin reintentos automáticos |
+
+Evidencia local excluida de Git: `tmp/gemini-lite-running-app-verified.log`, `tmp/gemini-lite-full.log`, `tmp/cloud-latency-check.json`, `tmp/cloud-only-suite.log`, `tmp/cloud-only-browser.log`, `tmp/backend-final-nov25.log`, `tmp/vector-tests.log`, `tmp/gemini-complete-nov25.log`, `tmp/catalog-index-nov25.log`, `tmp/running-app-nov25.log`, `tmp/mvp-browser-results.json` y capturas `tmp/mvp-*.png`. Los ensayos de proveedor real enviaron únicamente datos sintéticos y los resúmenes públicos del catálogo.
+
+El modelo gemini-3.5-flash tuvo un timeout de 30 s y un error temporal 503 en la comprobación final. Se eligió gemini-3.5-flash-lite después de probar generación breve, foto y chat RAG reales; manteniendo razonamiento LOW y evidencia acotada. La comprobación posterior con MySQL y Gemini tardó 3487 ms y validó el folio y la cita privada. Los tiempos indicados corresponden a mediciones, no a una garantía del servicio externo. OpenAI continúa integrado, pero la última comprobación de su clave devolvió saldo insuficiente; no se usa como respaldo automático. Permanecen advertencias de deprecación de LangGraph en Python 3.14, sin fallos de las pruebas.
+
+El índice usa similitud coseno sobre vectores JSON en MySQL para un corpus pequeño; no requiere PostgreSQL ni pgvector. Vectorizar documentos no entrena los pesos del modelo. No se verificaron una cámara física, un despliegue remoto ni carga concurrente de producción.
+
+La interfaz ya no muestra «ORIENTACIÓN LEGAL CON IA», «IDENTIDAD · CONSUMO · DOCUMENTOS», «TU DESPACHO DIGITAL · MÉXICO» ni «PAPELES EN ORDEN / MENOS ENREDOS». El tema Better Call Saul se conserva.
+
+Se comprobó el cierre y arranque consecutivo mediante Windows PowerShell 5. Se corrigió la enumeración del arreglo JSON de procesos, se conserva su identificador y hora exacta de inicio y se espera su salida antes de reiniciar. Ambos puertos quedaron libres después del cierre; la aplicación final se dejó encendida. El comando absoluto de iniciar.cmd también se probó desde la carpeta Bautista sin modificar esa copia antigua.
+
+## Historial de verificaciones
+
+Las secciones siguientes describen estados anteriores y no la configuración activa.
+
+
+Repositorio actualizado de `e4287a6` a `3b7526e` (`origin/main`). Se preservó una copia Git de los cambios locales previos a la combinación; no se publicó ni se envió ningún commit. Los cambios incluyen el pipeline de ingesta y RAG recibido, adaptado al MySQL de esta instalación. Las claves solo están en `backend/.env`, excluido de Git.
+
+| Comprobación | Resultado observado |
+| --- | --- |
+| Backend | 86 pruebas aprobadas; base temporal y proveedores simulados |
+| Frontend | 12 pruebas aprobadas; TypeScript y Vite compilaron |
+| Navegador | 10 recorridos aprobados, cero errores JavaScript; IA simulada |
+| PDF y DOCX | Extracción local, sesión y CSRF, aislamiento, descarga original exacta, texto seleccionable en chat y eliminación de registros asociados |
+| Importación | Archivo máximo 6 MB; PDF hasta 200 páginas; rechazo de tipo falso, PDF sin texto y DOCX excesivo al descomprimir |
+| MySQL real | MariaDB 10.4, `juridia`, 3306; perfil, archivo, historial, versiones, Unicode y textos mayores a 64 KB persistidos |
+| API con MySQL real | Cuenta sintética, perfil, expediente, PDF, descarga, consulta documental, historial y borrado correctos; datos de prueba limpiados |
+| Migración | SQLite vacío conservado; copia de tablas actuales incluida ingesta; pruebas de conflictos, rollback y repetición idempotente |
+| Diseño | Better Call Saul revisado en acceso, trámites, documentos y chat; móvil de 390 px y chat de 320 px sin desbordamiento |
+| OpenAI real | Generación 429, `credit_balance_exhausted` / `insufficient_quota` |
+| Gemini real | Lista de modelos 200; generación `gemini-flash-latest` 503/UNAVAILABLE o timeout; foto sintética guardada con error explícito, sin simular lectura |
+| Proveedor activo | Ollama `qwen3.5:4b-q4_K_M`; las claves de nube se conservan para activación explícita |
+| Ollama real, repetición actual | 10 comprobaciones aprobadas: foto sintética leída en 60918 ms, nombre/CURP/fechas correctos, discrepancia de perfil detectada y consulta de 567 caracteres con dos citas oficiales validadas en 34342 ms |
+| Dependencias | Nuevas dependencias del pipeline instaladas y lock actualizado; `pip check` correcto |
+| Secretos | 182 archivos versionados o pendientes escaneados: ninguna clave ni contraseña local encontrada |
+
+XAMPP mantiene Apache en 80/443 y MySQL en 3306. El límite MySQL `max_allowed_packet` se elevó de 1 MB a 16 MB para archivos privados; respaldo anterior: `tmp/backups/xampp-my-20261122-231812.ini`. Frontend 5173, backend 8000. La aplicación usa un usuario de base dedicado, sin permisos globales ni DROP.
+
+Evidencia excluida de Git: `tmp/backend-tests.log`, `tmp/live-ollama-verification.log`, `tmp/mvp-browser-results.json` y capturas `tmp/mvp-*.png`. Las pruebas reales de nube usaron datos sintéticos; no se enviaron documentos personales. Las pruebas del navegador simulan únicamente IA, no autenticación, almacenamiento ni extracción PDF. La prueba real de Ollama usó y eliminó una base SQLite aislada; MySQL quedó sin cuentas sintéticas.
+
+No se verificó generación exitosa en OpenAI ni Gemini. No se activó pgvector ni se convirtió el catálogo limitado en un corpus jurídico completo. Las dependencias LangGraph heredadas emiten advertencias de deprecación con Python 3.14. No se probó una cámara física, despliegue remoto ni carga concurrente de producción.
+
+## Verificación anterior del MVP México · 22 de noviembre de 2026
+
+La siguiente sección describe el estado anterior a la integración de XAMPP, PDF/DOCX y Gemini.
+
+| Comprobación | Resultado observado |
+| --- | --- |
+| Backend, `python -m pytest -q` | 56 pruebas aprobadas en SQLite temporal; proveedor de IA simulado |
+| Frontend, `npm test` | 4 pruebas aprobadas |
+| `npm run build` | Compilación TypeScript y Vite correcta |
+| `node scripts/verify-mvp.mjs` | 9 recorridos aprobados con navegador, API, autenticación, archivos y base temporal reales; IA simulada |
+| Flujo de fotos | Vista previa, consentimiento, carga, extracción simulada, comparación con perfil, alerta tras cambiar nombre y persistencia al recargar |
+| Aislamiento | Acceso entre cuentas rechazado; archivos requieren sesión; cambios exigen CSRF; administración requiere lista explícita |
+| Errores y concurrencia | Imagen inválida rechazada; foto conservada ante fallo de IA; lectura previa conservada ante reintento fallido; respuestas obsoletas rechazadas |
+| Borrado | Fotos y consultas dependientes eliminadas; comparaciones cruzadas recalculadas |
+| Navegador | 0 errores JavaScript; Trámites y Chat sin desbordamiento a 390 px |
+| Inspección visual | Escritorio, móvil y diálogo con alerta revisados a partir de capturas |
+| Dependencias | `pip check` sin incompatibilidades |
+| Secretos | Clave únicamente en `backend/.env`, ignorado por Git; ningún secreto detectado en archivos versionados o pendientes de versionar |
+| OpenAI real: acceso al modelo | HTTP 200 para `gpt-4.1-mini` |
+| OpenAI real: generación | HTTP 429: `credit_balance_exhausted` / `insufficient_quota`; el adaptador muestra el mensaje de saldo agotado |
+| Ollama real: visión | `qwen3.5:4b-q4_K_M` extrajo nombre, CURP, nacimiento y vigencia correctos de la imagen sintética; 175702 ms en el primer uso |
+| Ollama real: discrepancias | Cambiar el perfil produjo `PROFILE_FULL_NAME`; la ficha sintética no se confundió con una identificación oficial |
+| Ollama real: chat | Consulta generada y guardada, 595 caracteres y una cita oficial validada; 32760 ms |
+| Prueba real aislada | `scripts/verify_local_ai.py`: 10 comprobaciones, incluyendo persistencia de foto y consulta; SQLite temporal eliminada al terminar |
+| Inicio local | `iniciar.ps1 -SegundoPlano` inicia SQLite, FastAPI y Vite; no necesita XAMPP |
+
+Evidencia local excluida de Git: `tmp/mvp-browser-results.json`, `tmp/mvp-desktop.png`, `tmp/mvp-mobile.png` y `tmp/mvp-document-review.png`. Las fotos de prueba son sintéticas y las respuestas de IA de los recorridos están marcadas como simuladas. No se enviaron documentos personales en la prueba de la clave real.
+
+**Límite de verificación:** OpenAI no completó generación por falta de saldo. Ollama sí completó visión y chat reales con datos sintéticos; esto comprueba el flujo, no establece una tasa de precisión con documentos reales o fotos difíciles. No se probó una cámara física de teléfono, despliegue remoto, PostgreSQL, carga concurrente real ni certificación de accesibilidad. Persiste una advertencia de deprecación de Starlette sobre su cliente de pruebas httpx.
+
+## Evidencia histórica · 15 de octubre de 2026
 
 Incremento 0.3: historial persistente de borradores y recuperación como nueva revisión; búsqueda documental y plantillas sin IA seleccionables; navegación por URL; mejoras de sesión y conexión; interfaz refinada en escritorio y móvil; arranque local con cuentas por defecto y parada de procesos registrados.
 

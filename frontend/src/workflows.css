@@ -1,0 +1,104 @@
+/* Clear, restrained account workflows extending the existing juridIA interface. */
+:root { --ink: #162b3c; --navy: #173e53; --muted: #52616b; --line: #d7dfe4; }
+body { color: var(--ink); font-size: 16px; line-height: 1.5; }
+.main-shell main { max-width: 1240px; margin: 0 auto; padding: 30px 28px; }
+.sidebar { padding: 20px 28px 12px; border-bottom-color: #d7dfe4; background: #f6f9fb; }
+.sidebar .nav-item { min-height: 38px; font-size: 15px; padding: 5px 8px; text-decoration: none; }
+.sidebar .nav-item.active { color: #134b68; background: #e1edf3; text-decoration: none; }
+.sidebar .nav-item svg, .button svg { display: inline-block; flex-shrink: 0; }
+.sidebar nav { gap: 5px; }
+.brand { color: #173e53; }
+.sidebar-bottom { justify-content: space-between; }
+.button, .button.primary, .button.secondary { min-height: 42px; font-size: 15px; font-weight: 600; padding: 9px 15px; border-color: #9cabb5; }
+.button.primary { background: #173e53; border-color: #173e53; color: #fff; }
+.button.primary:hover { background: #23556d; color: #fff; }
+.button.secondary { background: white; color: #173e53; }
+.button:disabled { opacity: .5; cursor: not-allowed; }
+.field, .field input, .field select, .field textarea, .chat-composer > textarea { font-size: 16px; }
+.field input, .field select, .field textarea { min-height: 42px; border-color: #a5b4be; }
+.small, .muted.small, .chat-status, .chat-disclaimer, .chat-send span { font-size: 14px; }
+.workflow-page { display: grid; gap: 28px; }
+.workflow-intro { display: flex; align-items: center; justify-content: space-between; gap: 26px; padding: 24px; background: #eef5f8; border-left: 4px solid #2e6b87; }
+.workflow-intro h2 { font-size: 25px; line-height: 1.3; margin: 8px 0 12px; }
+.workflow-intro p { max-width: 760px; margin: 0; color: #405765; }
+.workflow-intro > .button { flex-shrink: 0; }
+.eyebrow { color: #2e5d73; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+.procedure-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.procedure-card { border: 1px solid #cedbe2; padding: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.procedure-card > svg { color: #2e6b87; }
+.procedure-card h3 { font-size: 20px; line-height: 1.35; margin: 0; }
+.procedure-card p { color: #52616b; margin: 0; flex-grow: 1; }
+.procedure-card .button { width: 100%; margin-top: 8px; }
+.checklist-panel { border-top: 1px solid #d7dfe4; padding-top: 26px; }
+.checklist-panel > .section-heading { align-items: center; flex-wrap: wrap; gap: 18px; }
+.checklist-panel .section-heading > .field { min-width: 280px; max-width: 100%; }
+.checklist-panel > p { margin: 12px 0 18px; }
+.checklist-summary { display: flex; flex-wrap: wrap; gap: 24px; margin: 20px 0 8px; background: #f6f9fb; padding: 16px 20px; }
+.checklist-summary span { font-size: 14px; color: #405765; }
+.checklist-summary strong { color: #173e53; margin-right: 4px; font-size: 24px; }
+.checklist-items { margin: 22px 0; }
+.checklist-item { display: flex; gap: 20px; align-items: center; padding: 20px 0; border-bottom: 1px solid #d7dfe4; }
+.checklist-item-main { flex: 1; min-width: 0; }
+.checklist-item h3 { margin: 9px 0 7px; font-size: 18px; }
+.checklist-item h3 small { font-size: 13px; font-weight: 400; color: #52616b; margin-left: 6px; }
+.checklist-item p { font-size: 15px; color: #52616b; margin: 0; }
+.checklist-item > .button { flex-shrink: 0; }
+.review-badge { display: inline-block; font-size: 13px; font-weight: 600; padding: 4px 8px; background: #edf1f4; color: #3a5262; }
+.review-badge.clear { background: #e4f2e9; color: #28583a; }
+.review-badge.warning { background: #fff0d6; color: #7a4d0c; }
+.attached-documents { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 8px; overflow-wrap: anywhere; }
+.workflow-subheading { margin-top: 24px; font-size: 19px; }
+.procedure-steps { padding-left: 26px; margin: 14px 0; }
+.procedure-steps li { padding: 5px 0 5px 6px; }
+.official-links { display: flex; flex-direction: column; gap: 9px; margin: 22px 0 10px; }
+.official-links a, .source-list a { color: #185d80; text-decoration: underline; }
+.official-links svg, .source-list svg { display: inline-block; vertical-align: middle; }
+.case-progress { max-width: 420px; margin-top: 24px; }
+.workflow-fieldset { border: 0; padding: 0; margin: 20px 0; min-width: 0; }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 10px; }
+.file-button { position: relative; overflow: hidden; cursor: pointer; }
+.file-button:focus-within { outline: 3px solid #73a8c4; outline-offset: 2px; }
+.file-button input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.photo-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 22px 0; }
+.photo-preview img { max-height: 360px; width: 100%; object-fit: contain; background: #eef2f4; border: 1px solid #d7dfe4; }
+.consent-field { display: flex !important; align-items: flex-start; gap: 10px; font-size: 14px !important; line-height: 1.55; margin: 18px 0 !important; color: #384f5d; }
+.consent-field input { flex-shrink: 0; width: 18px; height: 18px; margin-top: 3px; accent-color: #173e53; }
+.generation-progress { display: flex; gap: 10px; align-items: center; }
+.review-layout { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 24px; margin: 24px 0; }
+.saved-photo { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: #185d80; }
+.saved-photo img { width: 100%; max-height: 420px; object-fit: contain; background: #eef2f4; border: 1px solid #d7dfe4; }
+.saved-photo span { font-size: 14px; text-decoration: underline; }
+.review-layout p { margin: 12px 0; }
+.extracted-fields { margin: 18px 0 0; }
+.extracted-fields > div { padding: 9px 0; border-bottom: 1px solid #e2e8ec; }
+.extracted-fields dt { font-size: 13px; color: #52616b; }
+.extracted-fields dd { margin: 3px 0 0; font-size: 16px; overflow-wrap: anywhere; }
+.review-issues { list-style: none; padding: 0; margin: 20px 0; }
+.review-issues li { padding: 12px 14px; display: flex; align-items: flex-start; gap: 10px; margin: 7px 0; background: #f3f7fa; font-size: 15px; }
+.review-issues li.warning { background: #fff5e5; color: #68460e; }
+.review-issues svg { flex-shrink: 0; margin-top: 2px; }
+.transcription summary { cursor: pointer; margin: 18px 0; }
+.profile-panel { max-width: 800px; }
+.profile-panel > p { margin-top: 12px; color: #52616b; }
+.save-success { display: flex; gap: 9px; align-items: center; color: #28583a; background: #edf7f0; padding: 12px; }
+.activity-list { list-style: none; padding: 0; margin: 22px 0; }
+.activity-list li { display: flex; align-items: flex-start; gap: 15px; padding: 18px 0; border-bottom: 1px solid #d7dfe4; }
+.activity-list li > svg { flex-shrink: 0; margin-top: 4px; color: #5c7687; }
+.activity-list li > div { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.activity-list li span, .activity-list time { color: #52616b; font-size: 14px; }
+.source-list { display: grid; gap: 20px; }
+.source-list article { padding: 22px; border: 1px solid #d7dfe4; }
+.source-list h3 { font-size: 19px; }
+.source-list p { margin: 14px 0; line-height: 1.7; }
+.source-list article > span { display: block; margin-top: 12px; }
+.upload-controls { flex-wrap: wrap; }
+.document-row { flex-wrap: wrap; gap: 14px; }
+.document-row .document-title { min-width: 180px; overflow-wrap: anywhere; }
+.document-row .review-badge { max-width: 190px; }
+.document-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.modal { max-height: 90vh; padding: 24px; }
+.auth-page { padding: 50px 24px; align-items: center; background: #f6f9fb; }
+.auth-form { padding: 28px; background: white; border: 1px solid #d7dfe4; max-width: 440px; }
+.auth-form form > .button { min-height: 44px; }
+@media (max-width: 900px) { .procedure-grid { grid-template-columns: 1fr; } .procedure-card { gap: 10px; } .procedure-card .button { width: auto; } .workflow-intro { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 640px) { .main-shell main { padding: 22px 16px; } .sidebar { padding: 16px; } .sidebar .nav-item { font-size: 14px; } .sidebar .nav-item svg { display: none; } .workflow-intro { padding: 20px 16px; } .workflow-intro h2 { font-size: 22px; } .checklist-item { flex-direction: column; align-items: flex-start; gap: 12px; } .review-layout { grid-template-columns: 1fr; } .saved-photo img { max-height: 260px; } .modal { padding: 18px; } .modal-actions { flex-wrap: wrap; } .activity-list li { flex-wrap: wrap; } .activity-list time { margin-left: 33px; width: 100%; } .checklist-panel .section-heading > .field { width: 100%; min-width: 0; } .photo-actions .button { flex: 1; } }

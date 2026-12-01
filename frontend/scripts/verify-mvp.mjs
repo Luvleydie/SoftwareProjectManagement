@@ -1,0 +1,444 @@
+/** Real browser/API/persistence test with an isolated DB and mocked AI provider. */
+import { chromium } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, open, rm, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const out = path.join(root, 'tmp');
+const database = path.join(out, `mvp-browser-${randomUUID()}.db`);
+const children = [];
+const logs = [];
+const checks = [];
+const errors = [];
+let browser;
+let page;
+let importedDocument;
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function portIsFree(port) {
+  return new Promise(resolve => {
+    const server = net.createServer();
+    server.once('error', () => resolve(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
+  });
+}
+
+async function launch(name, executable, args, cwd, env = {}) {
+  const log = await open(path.join(out, `mvp-${name}.log`), 'w');
+  logs.push(log);
+  const child = spawn(executable, args, { cwd, windowsHide: true, env: { ...process.env, ...env }, stdio: ['ignore', log.fd, log.fd] });
+  children.push(child);
+  child.on('error', error => errors.push(`${name}: ${error.message}`));
+  return child;
+}
+
+async function waitHttp(url, child) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (child.exitCode !== null) throw new Error(`Test server exited (${child.exitCode}); inspect tmp/mvp-*.log`);
+    try { const result = await fetch(url, { signal: AbortSignal.timeout(1000) }); if (result.ok) return result; } catch {}
+    await delay(250);
+  }
+  throw new Error(`Test server did not respond: ${url}`);
+}
+
+async function check(name, action) {
+  await action();
+  checks.push({ name, status: 'passed' });
+  console.log(`PASS ${name}`);
+}
+
+async function go(name) {
+  await page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
+  await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
+}
+
+async function screenshot(filename, fullPage = true) {
+  // Full-page captures otherwise include fixed off-screen controls at the old
+  // scroll offset, although those controls are not visible to the user.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(out, filename), fullPage });
+}
+
+async function saveProfile(name = 'Ana López García') {
+  await go('Mi perfil');
+  await page.getByLabel('Nombre completo del titular', { exact: true }).fill(name);
+  await page.getByLabel('CURP', { exact: false }).fill('LOGA900101MDFPRN09');
+  await page.getByLabel('Fecha de nacimiento', { exact: true }).fill('1990-01-01');
+  await page.getByLabel('Domicilio', { exact: false }).fill('Calle Uno 23');
+  await page.getByLabel('Estado', { exact: true }).fill('Durango');
+  await page.getByRole('button', { name: 'Guardar perfil', exact: true }).click();
+  await page.getByText('Perfil guardado. Las comparaciones de tus documentos se actualizaron.', { exact: true }).waitFor();
+}
+
+try {
+  await mkdir(out, { recursive: true });
+  assert.ok(await portIsFree(8000), 'Port 8000 is occupied; stop the existing app before running this isolated test.');
+  assert.ok(await portIsFree(5173), 'Port 5173 is occupied; stop the existing app before running this isolated test.');
+  const python = path.join(root, 'backend', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  const api = await launch('api', python, [path.join(root, 'backend/tests/browser_fixture.py'), '--database', database], path.join(root, 'backend'), { OPENAI_API_KEY: '', JURIDIA_AI_PROVIDER: 'openai' });
+  const health = await (await waitHttp('http://127.0.0.1:8000/api/health', api)).json();
+  assert.equal(health.ai.model, 'prueba-mock-sin-red', 'Refusing to test against a non-fixture server.');
+  const web = await launch('web', process.execPath, [path.join(root, 'frontend/node_modules/vite/bin/vite.js'), '--host', '127.0.0.1'], path.join(root, 'frontend'), { VITE_DATA_MODE: 'api', OPENAI_API_KEY: '' });
+  await waitHttp('http://127.0.0.1:5173/', web);
+  const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+  browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' && existsSync(edge) ? { executablePath: edge } : {}) });
+  page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+  page.setDefaultTimeout(12000);
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error' && !/401|favicon/.test(message.text())) errors.push(message.text()); });
+
+  await check('Registro real y sesión con persistencia', async () => {
+    await page.goto('http://127.0.0.1:5173/', { waitUntil: 'networkidle' });
+    await screenshot('mvp-login.png');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Horizontal overflow on login mobile');
+    await screenshot('mvp-login-mobile.png');
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await page.getByRole('button', { name: '¿Primera vez? Crea una cuenta', exact: true }).click();
+    await page.getByLabel('Nombre', { exact: true }).fill('Ana QA');
+    await page.getByLabel('Correo electrónico', { exact: true }).fill('qa-mvp@example.com');
+    await page.getByLabel('Contraseña', { exact: true }).fill('SoloPruebaLocal123!');
+    await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
+    await page.getByRole('heading', { name: 'Chat', exact: true, level: 1 }).waitFor();
+    await screenshot('mvp-chat-welcome.png');
+  });
+
+  await check('Guardar perfil con datos del titular', async () => { await saveProfile(); await screenshot('mvp-profile.png'); });
+  await check('Crear trámite CURP y mostrar requisitos', async () => {
+    await go('Trámites');
+    await page.getByRole('button', { name: 'Preparar este trámite', exact: true }).first().click();
+    await page.getByLabel('Nombre del expediente', { exact: true }).fill('Corrección CURP · prueba');
+    await page.getByLabel('Estado o región', { exact: true }).fill('Durango');
+    await page.getByLabel('Municipio o localidad', { exact: true }).fill('Durango');
+    await page.getByLabel('Fecha de referencia', { exact: true }).fill('2026-11-22');
+    await page.getByRole('button', { name: 'Guardar expediente', exact: true }).click();
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    await page.getByRole('heading', { name: /Identificación oficial vigente con fotografía/ }).waitFor();
+    assert.equal(await page.locator('.checklist-item').count(), 3);
+    await page.locator('.procedure-grid').screenshot({ path: path.join(out, 'manual-catalog.png') });
+    await page.locator('.checklist-items').screenshot({ path: path.join(out, 'manual-checklist.png') });
+  });
+
+  await check('Pendientes privados con fecha, persistencia y estado', async () => {
+    const panel = page.getByRole('region', { name: 'Pendientes del expediente' });
+    await panel.getByRole('button', { name: 'Añadir pendiente', exact: true }).click();
+    await panel.getByLabel('Pendiente', { exact: true }).fill('Reunir comprobante de domicilio');
+    await panel.getByLabel('Fecha prevista', { exact: true }).fill('2026-12-03');
+    await panel.getByLabel('Notas opcionales', { exact: true }).fill('Revisar que se vea la dirección completa.');
+    await panel.getByRole('button', { name: 'Guardar pendiente', exact: true }).click();
+    await panel.getByText('Reunir comprobante de domicilio', { exact: true }).waitFor();
+    await panel.getByRole('button', { name: 'Completar Reunir comprobante de domicilio', exact: true }).click();
+    await panel.getByLabel('Mostrar completados (1)', { exact: true }).check();
+    await panel.getByRole('button', { name: 'Reabrir Reunir comprobante de domicilio', exact: true }).click();
+    await page.reload({ waitUntil: 'networkidle' });
+    await panel.getByRole('button', { name: 'Completar Reunir comprobante de domicilio', exact: true }).waitFor();
+    await panel.screenshot({ path: path.join(out, 'mvp-tasks.png') });
+  });
+
+  await check('Cámara, vista previa, consentimiento y foto persistida', async () => {
+    const fixture = await browser.newPage({ viewport: { width: 760, height: 480 } });
+    await fixture.setContent('<html lang="es"><body style="margin:0;padding:36px;background:#edf6f0;font:22px Arial;color:#173d29"><h1>DOCUMENTO DE PRUEBA</h1><p>Identificación sintética · NO VÁLIDA</p><p>Ana López García</p><p>CURP: LOGA900101MDFPRN09</p><p>Nacimiento: 1990-01-01 · Vigencia: 2099</p></body></html>');
+    const syntheticPhoto = await fixture.screenshot();
+    await fixture.close();
+    const row = page.locator('.checklist-item').filter({ has: page.getByRole('heading', { name: /Identificación oficial vigente/ }) });
+    await row.getByRole('button', { name: 'Añadir foto', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const camera = dialog.getByLabel('Tomar foto del documento', { exact: true });
+    assert.equal(await camera.getAttribute('capture'), 'environment');
+    await camera.setInputFiles({ name: 'identificacion-prueba.png', mimeType: 'image/png', buffer: syntheticPhoto });
+    await dialog.getByRole('img', { name: 'Vista previa del documento que se enviará' }).waitFor();
+    await dialog.screenshot({ path: path.join(out, 'mvp-photo-upload.png') });
+    assert.equal(await dialog.getByRole('button', { name: 'Guardar y analizar foto' }).isEnabled(), false);
+    await dialog.getByRole('checkbox').check();
+    const response = page.waitForResponse(r => r.url().endsWith('/api/documents/scan') && r.request().method() === 'POST');
+    await dialog.getByRole('button', { name: 'Guardar y analizar foto', exact: true }).click();
+    const saved = await response;
+    assert.equal(saved.status(), 201, await saved.text());
+    const document = await saved.json();
+    assert.equal(document.generation.provider, 'test-fixture');
+    assert.equal(document.review.status, 'observed');
+    await dialog.waitFor({ state: 'hidden' });
+    await row.getByText('Sin diferencias detectadas', { exact: true }).waitFor();
+    await row.getByRole('button', { name: 'identificacion-prueba.png', exact: true }).click();
+    await page.getByText('Lectura simulada exclusivamente para pruebas de interfaz.', { exact: true }).waitFor();
+    assert.ok(await page.getByRole('img', { name: 'Foto guardada: identificacion-prueba.png' }).evaluate(img => img.complete && img.naturalWidth > 0));
+    await page.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+  });
+
+  await check('Recargar conserva documento, perfil y expediente', async () => {
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'identificacion-prueba.png', exact: true }).waitFor();
+    await go('Mi perfil');
+    assert.equal(await page.getByLabel('Nombre completo del titular', { exact: true }).inputValue(), 'Ana López García');
+  });
+
+  await check('Cambio de perfil muestra alerta de discrepancia', async () => {
+    await saveProfile('Beatriz López García');
+    await go('Trámites');
+    await page.getByRole('button', { name: 'identificacion-prueba.png', exact: true }).click();
+    await page.getByText('El nombre leído no coincide con Mi perfil. Revisa ambos datos antes de presentar el trámite.', { exact: true }).waitFor();
+    await screenshot('mvp-document-review.png', false);
+    await page.getByRole('dialog').screenshot({ path: path.join(out, 'manual-review.png') });
+    await page.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+    await saveProfile();
+  });
+
+  await check('Historial privado y fuentes oficiales', async () => {
+    await go('Historial');
+    await page.getByText('Documento guardado.', { exact: true }).waitFor();
+    assert.ok(await page.locator('.activity-list li').count() >= 5);
+    await screenshot('mvp-history.png');
+    await page.locator('.activity-list').screenshot({ path: path.join(out, 'manual-history.png') });
+    await go('Fuentes jurídicas');
+    await page.getByRole('link', { name: 'Consultar fuente oficial' }).first().waitFor();
+    const links = await page.locator('.source-list a').evaluateAll(elements => elements.map(element => element.href));
+    assert.equal(links.length, 3);
+    assert.ok(links.every(url => new URL(url).hostname === 'www.diputados.gob.mx'));
+    await screenshot('mvp-sources.png');
+  });
+
+  await check('Importar PDF real, conservar original y seleccionar su texto para el chat', async () => {
+    const fixture = await browser.newPage();
+    await fixture.setContent('<html lang="es"><body><h1>CONTRATO SINTETICO DE PRUEBA</h1><p>Este archivo no tiene validez legal.</p><p>El proveedor se compromete a entregar el producto de prueba el 30 de noviembre de 2026.</p><p>Referencia de prueba: PDF-E2E-2026.</p></body></html>');
+    const pdf = await fixture.pdf({ format: 'A4' });
+    await fixture.close();
+    await go('Documentos');
+    await page.getByLabel('Expediente para el documento', { exact: true }).selectOption({ label: 'Corrección CURP · prueba' });
+    const response = page.waitForResponse(r => r.url().includes('/api/pipeline/ingest?') && r.request().method() === 'POST');
+    await page.getByLabel('Seleccionar archivo TXT, PDF o DOCX', { exact: true }).setInputFiles({ name: 'contrato-sintetico.pdf', mimeType: 'application/pdf', buffer: pdf });
+    const saved = await response;
+    assert.equal(saved.status(), 201, await saved.text());
+    importedDocument = (await saved.json()).workspace_document;
+    assert.equal(importedDocument.mime_type, 'application/pdf');
+    assert.ok(importedDocument.text.includes('PDF-E2E-2026'));
+    const dialog = page.getByRole('dialog', { name: 'contrato-sintetico.pdf' });
+    await dialog.locator('.document-text').filter({ hasText: 'PDF-E2E-2026' }).waitFor();
+    assert.equal(await dialog.getByRole('img').count(), 0);
+    assert.equal(await dialog.getByRole('button', { name: 'Volver a escanear' }).count(), 0);
+    const download = dialog.getByRole('link', { name: 'Descargar original', exact: true });
+    assert.equal(await download.getAttribute('href'), `/api/documents/${importedDocument.id}/file`);
+    const original = await page.request.get(`http://127.0.0.1:5173/api/documents/${importedDocument.id}/file`);
+    assert.equal(original.status(), 200);
+    assert.ok(original.headers()['content-type'].startsWith('application/pdf'));
+    assert.deepEqual(await original.body(), pdf, 'Original PDF was changed during extraction');
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.document-row').filter({ hasText: 'contrato-sintetico.pdf' }).getByText('Texto disponible', { exact: true }).waitFor();
+    await check('Preparar búsqueda semántica con consentimiento y conservar el índice', async () => {
+      await page.getByLabel('Expediente para el documento', { exact: true }).selectOption({ label: 'Corrección CURP · prueba' });
+      const panel = page.locator('.vector-index-panel');
+      await panel.getByText('0 de 2 documentos preparados', { exact: true }).waitFor();
+      assert.equal(await panel.getByRole('button', { name: 'Preparar búsqueda semántica', exact: true }).isEnabled(), false);
+      await panel.getByRole('checkbox').check();
+      await panel.getByRole('button', { name: 'Preparar búsqueda semántica', exact: true }).click();
+      await panel.getByText('2 de 2 documentos preparados', { exact: true }).waitFor();
+      await panel.screenshot({ path: path.join(out, 'manual-vectors.png') });
+      await panel.getByRole('button', { name: 'Actualizar estado', exact: true }).click();
+      await panel.getByText('2 de 2 documentos preparados', { exact: true }).waitFor();
+    });
+    await screenshot('mvp-documents.png');
+    await go('Chat');
+    await page.locator('.chat-context summary').click();
+    await page.getByLabel('Expediente de trabajo', { exact: false }).selectOption({ label: 'Corrección CURP · prueba' });
+    await page.getByRole('checkbox', { name: 'contrato-sintetico.pdf', exact: true }).check();
+  });
+
+  await check('Chat solicita consentimiento y guarda respuesta de prueba', async () => {
+    await go('Chat');
+    await page.getByLabel('Mensaje', { exact: true }).fill('¿Qué documentos necesito para corregir mi CURP?');
+    assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).isEnabled(), false);
+    await page.getByRole('checkbox', { name: /^Autorizo enviar a OpenAI/ }).check();
+    const response = page.waitForResponse(r => r.url().endsWith('/api/consultations') && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    const reply = await response;
+    assert.equal(reply.status(), 201, await reply.text());
+    assert.ok(reply.request().postDataJSON().document_ids.includes(importedDocument.id));
+    const result = await reply.json();
+    assert.equal(result.generation.provider, 'test-fixture');
+    assert.equal(result.generation.retrieval.method, 'vector');
+    await page.getByText(/^Respuesta de prueba automatizada\./).waitFor();
+    await screenshot('mvp-chat.png');
+    await page.locator('.chat-main').screenshot({ path: path.join(out, 'manual-chat.png') });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByText(/^Respuesta de prueba automatizada\./).waitFor();
+  });
+
+  await check('Borrador editable y recuperación de versiones', async () => {
+    await go('Borradores');
+    await page.getByRole('button', { name: 'Nuevo borrador', exact: true }).click();
+    await page.getByLabel('Método de preparación').selectOption('template');
+    await page.getByLabel('Partes involucradas').fill('Ana López García y proveedor de ejemplo');
+    await page.getByLabel('Condiciones conocidas').fill('Documento de prueba para organizar una solicitud de aclaración.');
+    await page.getByRole('button', { name: 'Crear ficha editable', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const editor = dialog.locator('textarea.draft-editor');
+    await editor.waitFor();
+    const original = await editor.inputValue();
+    await editor.fill(original + '\n\nNota de prueba: confirmar el nombre de la autoridad.');
+    await dialog.getByRole('button', { name: 'Guardar versión', exact: true }).click();
+    await dialog.getByText(/Versión 2 ·/).waitFor();
+    await dialog.getByRole('button', { name: 'Historial de versiones', exact: true }).click();
+    await dialog.getByRole('button', { name: /^Versión 1/ }).waitFor();
+    await dialog.screenshot({ path: path.join(out, 'manual-draft.png') });
+    await dialog.getByRole('button', { name: /^Versión 1/ }).click();
+    await dialog.getByRole('button', { name: 'Usar este contenido', exact: true }).click();
+    assert.equal(await editor.inputValue(), original);
+    await dialog.getByRole('button', { name: 'Guardar versión', exact: true }).click();
+    await dialog.getByText(/Versión 3 ·/).waitFor();
+    await dialog.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+  });
+
+  await check('Escritorio y móvil sin desbordamiento horizontal', async () => {
+    await go('Trámites');
+    await page.getByRole('button', { name: 'identificacion-prueba.png', exact: true }).waitFor();
+    await screenshot('mvp-desktop.png');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await screenshot('mvp-mobile.png');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Horizontal overflow on Trámites mobile');
+    await go('Chat');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Horizontal overflow on Chat mobile');
+    await screenshot('mvp-chat-mobile.png');
+    await page.setViewportSize({ width: 320, height: 740 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Horizontal overflow on Chat at 320px');
+  });
+
+  await check('Corrección de lectura conservada y citas antiguas descartadas', async () => {
+    await page.setViewportSize({ width: 1440, height: 1080 });
+    await go('Documentos');
+    await page.locator('.document-row').filter({ hasText: 'contrato-sintetico.pdf' }).getByRole('button', { name: /Abrir|Ver|Revisar/ }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'contrato-sintetico.pdf' });
+    await dialog.getByRole('button', { name: 'Texto del documento', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Corregir lectura', exact: true }).click();
+    await dialog.getByLabel('Texto leído', { exact: true }).fill('CONTRATO SINTÉTICO DE PRUEBA. Referencia PDF-E2E-2026. Fecha correcta de entrega: 1 de diciembre de 2026.');
+    await dialog.getByLabel('Motivo de la corrección', { exact: true }).fill('Ejemplo de corrección de una fecha mal transcrita.');
+    await dialog.screenshot({ path: path.join(out, 'mvp-correction-form.png') });
+    await dialog.locator('.extraction-editor').screenshot({ path: path.join(out, 'manual-correction.png') });
+    await dialog.getByRole('button', { name: 'Guardar corrección', exact: true }).click();
+    await dialog.getByText(/Lectura corregida/).waitFor();
+    await dialog.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByLabel('Expediente para el documento', { exact: true }).selectOption({ label: 'Corrección CURP · prueba' });
+    await page.locator('.vector-index-panel').getByText('1 de 2 documentos preparados', { exact: true }).waitFor();
+    const workspace = await (await page.request.get('http://127.0.0.1:5173/api/workspace')).json();
+    const corrected = workspace.documents.find(d => d.id === importedDocument.id);
+    assert.equal(corrected.extraction_revision, 1);
+    assert.equal(corrected.original_extraction.text, importedDocument.text);
+    assert.equal(workspace.consultations.length, 0);
+    await go('Configuración');
+    await screenshot('mvp-settings.png');
+  });
+
+  let exampleKit;
+  let referenceProfile;
+  await check('Ejemplos privados sin modificar el perfil ni inventar lecturas', async () => {
+    // Deliberately differs from the kit's reference; a fake isolation check using
+    // the same name would miss accidental comparisons against the real account.
+    await saveProfile('Titular distinto de mi cuenta');
+    referenceProfile = await (await page.request.get('http://127.0.0.1:5173/api/profile')).json();
+    await go('Documentos');
+    const created = page.waitForResponse(response => response.url().endsWith('/api/examples') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Probar con ejemplos', exact: true }).click();
+    const response = await created;
+    assert.ok([200, 201].includes(response.status()), await response.text());
+    exampleKit = await response.json();
+    assert.equal(exampleKit.created, true);
+    assert.equal(exampleKit.documents.length, 3);
+    assert.deepEqual(exampleKit.documents.map(document => document.example.scenario).sort(), ['expired', 'matching', 'mismatch']);
+    assert.ok(exampleKit.documents.every(document => !document.scan && !document.generation), 'Examples must start without fabricated AI results');
+    assert.deepEqual(await (await page.request.get('http://127.0.0.1:5173/api/profile')).json(), referenceProfile, 'Example kit changed the account profile');
+    const dialog = page.getByRole('dialog', { name: 'Documentos de práctica', exact: true });
+    await dialog.getByRole('heading', { name: 'Datos coincidentes', exact: true }).waitFor();
+    assert.equal(await dialog.locator('.example-document-card').count(), 3);
+    assert.equal(await dialog.getByRole('button', { name: 'Analizar ejemplos con IA', exact: true }).isEnabled(), false);
+    await dialog.screenshot({ path: path.join(out, 'practice-before-analysis.png') });
+  });
+
+  await check('IA de prueba señala diferencias y conserva el historial de cada ejemplo', async () => {
+    const dialog = page.getByRole('dialog', { name: 'Documentos de práctica', exact: true });
+    await dialog.getByRole('checkbox', { name: /^Autorizo enviar estas imágenes de práctica/ }).check();
+    await dialog.getByRole('button', { name: 'Analizar ejemplos con IA', exact: true }).click();
+    const matching = dialog.locator('.example-document-card').filter({ has: dialog.getByRole('heading', { name: 'Datos coincidentes', exact: true }) });
+    const mismatch = dialog.locator('.example-document-card').filter({ has: dialog.getByRole('heading', { name: 'Datos diferentes', exact: true }) });
+    const expired = dialog.locator('.example-document-card').filter({ has: dialog.getByRole('heading', { name: 'Vigencia vencida', exact: true }) });
+    await matching.getByText('Sin diferencias detectadas', { exact: true }).waitFor();
+    await mismatch.getByText('Hay observaciones', { exact: true }).waitFor();
+    await expired.getByText('Hay observaciones', { exact: true }).waitFor();
+    await dialog.screenshot({ path: path.join(out, 'practice-analysis-results.png') });
+    for (const [scenario, card] of [['matching', matching], ['mismatch', mismatch], ['expired', expired]]) {
+      await card.screenshot({ path: path.join(out, `practice-${scenario}.png`) });
+    }
+    const workspace = await (await page.request.get('http://127.0.0.1:5173/api/workspace')).json();
+    const examples = workspace.documents.filter(document => document.case_id === exampleKit.case_id);
+    assert.equal(examples.length, 3);
+    const byScenario = Object.fromEntries(examples.map(document => [document.example.scenario, document]));
+    assert.equal(byScenario.matching.review.status, 'observed');
+    assert.equal(byScenario.mismatch.review.status, 'needs_review');
+    assert.ok(byScenario.mismatch.review.issues.some(issue => issue.code === 'PROFILE_FULL_NAME'));
+    assert.ok(byScenario.expired.review.issues.some(issue => issue.code === 'EXPIRED'));
+    assert.ok(examples.every(document => document.generation.provider === 'test-fixture'));
+    assert.ok(examples.every(document => !document.review.issues.some(issue => issue.code.startsWith('CROSS_'))), 'Independent practice scenarios contaminated one another');
+    const reviewPath = `http://127.0.0.1:5173/api/documents/${byScenario.mismatch.id}/reviews`;
+    let reviews = await (await page.request.get(reviewPath)).json();
+    assert.ok(reviews.length > 0);
+    assert.ok(reviews.some(entry => entry.review?.issues.some(issue => issue.code === 'PROFILE_FULL_NAME')));
+    await mismatch.getByRole('button', { name: 'Revisar documento', exact: true }).click();
+    const reviewDialog = page.getByRole('dialog', { name: byScenario.mismatch.name, exact: true });
+    await reviewDialog.locator('summary').filter({ hasText: 'Historial de revisiones' }).click();
+    await reviewDialog.locator('.review-history-list li').first().waitFor();
+    const compared = page.waitForResponse(response => response.url().endsWith(`/api/documents/${byScenario.mismatch.id}/check`) && response.request().method() === 'POST');
+    await reviewDialog.getByRole('button', { name: 'Comparar con titular de ejemplo', exact: true }).click();
+    assert.equal((await compared).status(), 200);
+    await reviewDialog.locator('.review-history-list li').filter({ hasText: 'Comparación de datos' }).waitFor();
+    reviews = await (await page.request.get(reviewPath)).json();
+    assert.equal(reviews.length, 2);
+    assert.deepEqual(reviews.map(entry => entry.action).sort(), ['compare', 'reanalyze']);
+    await reviewDialog.screenshot({ path: path.join(out, 'practice-review-history.png') });
+    await reviewDialog.locator('.document-review-history').screenshot({ path: path.join(out, 'practice-history-detail.png') });
+    await page.reload({ waitUntil: 'networkidle' });
+    await go('Documentos');
+    const reused = page.waitForResponse(response => response.url().endsWith('/api/examples') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Probar con ejemplos', exact: true }).click();
+    const secondKit = await (await reused).json();
+    assert.equal(secondKit.created, false);
+    assert.equal(secondKit.case_id, exampleKit.case_id);
+    assert.equal(secondKit.documents.length, 3);
+    assert.deepEqual(await (await page.request.get(reviewPath)).json(), reviews, 'Reload changed stored review history');
+    assert.deepEqual(await (await page.request.get('http://127.0.0.1:5173/api/profile')).json(), referenceProfile);
+    await page.getByRole('dialog', { name: 'Documentos de práctica', exact: true }).getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+    await go('Historial');
+    await screenshot('practice-account-history.png');
+  });
+
+  assert.deepEqual(errors, [], 'Browser errors');
+  await writeFile(path.join(out, 'mvp-browser-results.json'), JSON.stringify({ ai: 'mocked test fixture; no external API calls', checks, errors }, null, 2));
+  console.log(`PASS ${checks.length} browser checks; screenshots saved in tmp/.`);
+} catch (error) {
+  if (page) await page.screenshot({ path: path.join(out, 'mvp-failure.png'), fullPage: true }).catch(() => {});
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  if (browser) await browser.close();
+  for (const child of children.reverse()) {
+    if (child.exitCode === null) {
+      child.kill();
+      await Promise.race([new Promise(resolve => child.once('exit', resolve)), delay(3000)]);
+    }
+  }
+  for (const log of logs) await log.close();
+  // Exact files created by this harness only; no recursive deletion or production DB access.
+  for (const suffix of ['', '-journal', '-wal', '-shm']) {
+    for (let attempt = 0; attempt < 12; attempt++) {
+      try { await rm(database + suffix, { force: true }); break; }
+      catch (error) {
+        if (!['EBUSY', 'EPERM'].includes(error.code) || attempt === 11) throw error;
+        await delay(250);
+      }
+    }
+  }
+}

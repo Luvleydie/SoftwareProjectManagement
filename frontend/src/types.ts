@@ -1,5 +1,8 @@
 export type View =
   | "inicio"
+  | "tramites"
+  | "perfil"
+  | "historial"
   | "consultas"
   | "expedientes"
   | "documentos"
@@ -16,6 +19,9 @@ export interface Case {
   matter: string;
   context: string;
   status: "En preparación" | "En revisión" | "Completado";
+  procedure_id?: string | null;
+  example_kit?: string;
+  example_profile?: Profile;
 }
 export interface Document {
   id: string;
@@ -24,24 +30,138 @@ export interface Document {
   size: number;
   text: string;
   created_at: string;
+  kind?: string;
+  mime_type?: string;
+  scan?: DocumentScan | null;
+  scan_error?: string;
+  generation?: GenerationMetadata;
+  review?: DocumentReview;
+  extraction_revision?: number;
+  original_extraction?: { text: string; scan: DocumentScan | null };
+  correction?: { reason: string; corrected_at: string; revision: number };
+  example?: { scenario: "matching" | "mismatch" | "expired"; title: string; expected: string };
+}
+export interface ExampleKit {
+  case_id: string;
+  case: Case;
+  documents: Document[];
+  reference_profile: Profile;
+  created: boolean;
+}
+export interface DocumentReviewEntry {
+  id: string;
+  document_id: string;
+  action: "scan" | "reanalyze" | "compare" | "correction";
+  created_at: string;
+  extraction_revision: number;
+  review: DocumentReview | null;
+  scan_error?: string | null;
+  generation?: GenerationMetadata | null;
+  fields?: Partial<DocumentScan> | null;
+  correction_reason?: string | null;
+}
+export type ExtractionFields = Pick<DocumentScan, "full_name" | "curp" | "birth_date" | "address" | "expiry_date">;
+export interface CaseTask {
+  id: string;
+  case_id: string;
+  title: string;
+  notes: string;
+  due_date: string;
+  completed: boolean;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+export interface DocumentScan {
+  readable: boolean;
+  document_kind: string;
+  full_name: string;
+  curp: string;
+  birth_date: string;
+  address: string;
+  expiry_date: string;
+  confidence: number;
+  warnings: string[];
+  summary: string;
+}
+export interface DocumentReview {
+  status: "needs_review" | "observed";
+  issues: { code: string; severity: "warning" | "info"; message: string }[];
+  checked_at: string;
+}
+export interface Profile {
+  full_name: string;
+  curp: string;
+  birth_date: string;
+  address: string;
+  state: string;
+  phone: string;
+}
+export interface HistoryEntry {
+  id: string;
+  action: string;
+  description: string;
+  created_at: string;
+  case_id?: string;
+}
+export interface OfficialSource {
+  id?: string;
+  title: string;
+  url: string;
+  summary?: string;
+  scope?: string;
+  reviewed_at?: string;
+}
+export interface Procedure {
+  id: string;
+  title: string;
+  description: string;
+  authority: string;
+  scope: string;
+  requirements: { id: string; label: string; description: string; required: boolean; accepted_kinds: string[] }[];
+  steps: string[];
+  sources: OfficialSource[];
+  reviewed_at: string;
+}
+export interface Checklist {
+  procedure: Procedure | null;
+  items: { id: string; label: string; description: string; required: boolean; status: "missing" | "needs_review" | "provided"; document_ids: string[] }[];
+  missing_required: number;
+  needs_review: number;
+  ready: boolean;
+  disclaimer: string;
 }
 export interface Citation {
   document_id: string;
   title: string;
   passage: string;
   locator: string;
-  origin: "private";
+  origin: "private" | "official";
+  url?: string;
 }
 export interface GenerationMetadata {
   provider: string;
   model: string;
   generated_at: string;
+  duration_ms?: number;
+  total_duration_ms?: number;
+  retrieval?: { method: "vector" | "hybrid" | "keyword" | "none"; detail?: string; dimensions?: number; query_cache_hit?: boolean };
+}
+export interface VectorIndexStatus {
+  provider: "openai" | "gemini" | "unknown";
+  model: string;
+  documents: { document_id: string; status: "ready" | "pending" | "stale"; indexed_chunks: number }[];
+  indexed_documents: number;
+  total_documents: number;
+  indexed_chunks: number;
+  detail?: string;
 }
 export interface ServiceHealth {
   status: "ok" | "degraded";
   version: string;
   database: { connected: boolean; engine: string; port: number | null };
-  ai: { available: boolean; provider: "ollama"; model: string; detail?: string };
+  ai: { available: boolean; configured?: boolean; verified?: boolean; provider: "openai" | "gemini" | "unknown"; model: string; detail?: string };
   generation_enabled: boolean;
   legal_corpus_ready: boolean;
 }
@@ -66,6 +186,7 @@ export interface DraftInput {
   parties: string;
   terms: string;
   mode?: "ai" | "template";
+  consent?: boolean;
 }
 export interface Draft {
   id: string;

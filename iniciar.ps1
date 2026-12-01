@@ -1,14 +1,23 @@
-[CmdletBinding()]
-param([switch]$Demo, [switch]$ConCuenta, [switch]$SinIA, [switch]$SegundoPlano)
+﻿[CmdletBinding()]
+param([switch]$Demo, [switch]$ConCuenta, [switch]$SegundoPlano)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'scripts\runtime.ps1')
 if ($Demo -and $ConCuenta) { throw 'Elige -Demo o -ConCuenta, no ambos.' }
 $projectDirectory = $PSScriptRoot
+Write-Host "Carpeta del proyecto: $projectDirectory"
 $frontendDirectory = Join-Path $projectDirectory 'frontend'
 $backendDirectory = Join-Path $projectDirectory 'backend'
 $pythonExecutable = Join-Path $backendDirectory '.venv\Scripts\python.exe'
 $viteExecutable = Join-Path $frontendDirectory 'node_modules\vite\bin\vite.js'
-$ollamaExecutable = Join-Path $projectDirectory '.tools\ollama\ollama.exe'
+$aiProvider = [Environment]::GetEnvironmentVariable('JURIDIA_AI_PROVIDER', 'Process')
+if (-not $aiProvider -and (Test-Path -LiteralPath (Join-Path $backendDirectory '.env'))) {
+    $providerLine = Get-Content -LiteralPath (Join-Path $backendDirectory '.env') | Where-Object { $_ -match '^\s*JURIDIA_AI_PROVIDER\s*=' } | Select-Object -Last 1
+    if ($providerLine) { $aiProvider = ($providerLine -split '=', 2)[1].Trim().Trim('"').Trim("'") }
+}
+if (-not $aiProvider) { $aiProvider = 'gemini' }
+if (-not $Demo -and $aiProvider -notin @('gemini', 'openai')) {
+    throw 'Configura JURIDIA_AI_PROVIDER=gemini u openai en backend/.env. Este inicio no utiliza Ollama.'
+}
 $logDirectory = Join-Path $projectDirectory 'tmp\runtime'
 New-Item -ItemType Directory -Force -Path $logDirectory | Out-Null
 if (-not (Test-Path -LiteralPath $viteExecutable)) {
@@ -17,7 +26,7 @@ if (-not (Test-Path -LiteralPath $viteExecutable)) {
 if (-not $Demo -and -not (Test-Path -LiteralPath $pythonExecutable)) { throw 'Prepara el entorno Python siguiendo README.md.' }
 $nodeExecutable = (Get-Command node -ErrorAction Stop).Source
 $started = [System.Collections.Generic.List[System.Diagnostics.Process]]::new()
-$variables = @('VITE_DATA_MODE', 'OLLAMA_HOST', 'OLLAMA_MODELS', 'OLLAMA_NUM_PARALLEL', 'OLLAMA_MAX_LOADED_MODELS', 'OLLAMA_NO_CLOUD')
+$variables = @('VITE_DATA_MODE')
 $previous = @{}
 foreach ($name in $variables) { $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 $ready = $false
@@ -35,28 +44,14 @@ function Wait-Service([string]$Uri, [System.Diagnostics.Process]$Process) {
     throw "No respondió $Uri. Revisa los registros en $logDirectory"
 }
 try {
-    if (Test-LocalPort 5173) { throw 'El puerto 5173 está ocupado. Abre http://127.0.0.1:5173 si juridIA ya está ejecutándose.' }
+    if (Test-LocalPort 5173) { throw "El puerto 5173 está ocupado. Puede pertenecer a otra copia del proyecto. Para reiniciar esta copia usa detener.ps1 e iniciar.cmd en $projectDirectory; no se detendrán procesos ajenos." }
     if (-not $Demo) {
         if (Test-LocalPort 8000) { throw 'El puerto 8000 está ocupado. Detén la instancia anterior antes de iniciar otra.' }
-        if (-not $SinIA -and (Test-Path -LiteralPath $ollamaExecutable) -and -not (Test-LocalPort 11434)) {
-            $env:OLLAMA_HOST = '127.0.0.1:11434'
-            $env:OLLAMA_MODELS = Join-Path $projectDirectory '.tools\ollama-models'
-            $env:OLLAMA_NUM_PARALLEL = '1'
-            $env:OLLAMA_MAX_LOADED_MODELS = '1'
-            $env:OLLAMA_NO_CLOUD = '1'
-            $ollama = Start-Process -FilePath $ollamaExecutable -ArgumentList 'serve' -WorkingDirectory $projectDirectory -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'ollama.out.log') -RedirectStandardError (Join-Path $logDirectory 'ollama.err.log')
-            $started.Add($ollama)
-            try { Wait-Service 'http://127.0.0.1:11434/api/version' $ollama | Out-Null }
-            catch {
-                Stop-juridIAProcessTree $ollama
-                Write-Warning 'Ollama no pudo iniciar. Continuando con búsqueda documental y plantillas sin IA.'
-            }
-        }
         $backend = Start-Process -FilePath $pythonExecutable -ArgumentList '-m','uvicorn','app.main:app','--host','127.0.0.1','--port','8000' -WorkingDirectory $backendDirectory -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'api.out.log') -RedirectStandardError (Join-Path $logDirectory 'api.err.log')
         $started.Add($backend)
         $health = Wait-Service 'http://127.0.0.1:8000/api/health' $backend
-        if (-not $health.database.connected) { throw 'La base de datos no está conectada. Revisa backend/.env y el servicio MySQL.' }
-        Write-Host "Base de datos: $($health.database.engine). IA disponible: $($health.ai.available)."
+        if (-not $health.database.connected) { throw 'La base de datos no está conectada. Revisa backend/.env.' }
+        Write-Host "Base de datos: $($health.database.engine). Proveedor IA: $($health.ai.provider). Configurado: $($health.ai.configured). Verificado: $($health.ai.verified)."
         $env:VITE_DATA_MODE = 'api'
     } else {
         $env:VITE_DATA_MODE = 'demo'
@@ -64,7 +59,7 @@ try {
     $frontend = Start-Process -FilePath $nodeExecutable -ArgumentList ('"{0}" --host 127.0.0.1' -f $viteExecutable) -WorkingDirectory $frontendDirectory -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logDirectory 'web.out.log') -RedirectStandardError (Join-Path $logDirectory 'web.err.log')
     $started.Add($frontend)
     Wait-Service 'http://127.0.0.1:5173/' $frontend | Out-Null
-    $records = @($started | ForEach-Object { [PSCustomObject]@{ id = $_.Id; path = $_.Path; started = $_.StartTime.ToUniversalTime().ToString('o') } })
+    $records = @($started | ForEach-Object { [PSCustomObject]@{ id = $_.Id; path = $_.Path; started = $_.StartTime.ToUniversalTime().ToString('o'); started_ticks = $_.StartTime.ToUniversalTime().Ticks.ToString() } })
     ConvertTo-Json -InputObject $records | Set-Content -LiteralPath (Join-Path $logDirectory 'processes.json') -Encoding utf8
     $ready = $true
     Write-Host 'juridIA listo: http://127.0.0.1:5173/'

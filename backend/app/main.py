@@ -25,8 +25,10 @@ from .ai import AIError, ai_status
 from .legal import prepare_answer, prepare_draft, prepare_document_review, prepare_template
 from . import models as _models  # noqa: F401 — registers LegalSource/SourceVersion with Base
 from . import pipeline_models as _pipeline_models  # noqa: F401 — registers IngestedDocument
+from . import vector_models as _vector_models  # noqa: F401
 from .sources import router as sources_router
-from .pipeline_routes import router as pipeline_router
+from .pipeline_routes import router as pipeline_router, MAX_UPLOAD_SIZE
+from .records import DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, activity_dict, record_activity
 
 ALLOWED_ORIGINS = set(os.getenv('JURIDIA_ALLOWED_ORIGINS', 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://testserver').split(','))
 SECURE_COOKIE = os.getenv('JURIDIA_SECURE_COOKIES', 'false').lower() == 'true'
@@ -76,7 +78,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title='juridIA API', version='0.3.0', lifespan=lifespan)
+app = FastAPI(title='juridIA API', version='0.5.0', lifespan=lifespan)
 app.include_router(sources_router)
 app.include_router(pipeline_router)
 attempts: dict[str, deque] = defaultdict(deque)
@@ -91,12 +93,21 @@ async def security_checks(request: Request, call_next):
         if origin and origin not in ALLOWED_ORIGINS:
             return JSONResponse({'detail': 'Origen no autorizado.', 'code': 'INVALID_ORIGIN', 'request_id': correlation_id}, status_code=403)
         try:
-            if int(request.headers.get('content-length', '0')) > 2 * 1024 * 1024:
-                return JSONResponse({'detail': 'La solicitud supera el límite de 2 MB.', 'code': 'TOO_LARGE'}, status_code=413)
+            limit = (MAX_UPLOAD_SIZE + 256 * 1024) if request.url.path == '/api/pipeline/ingest' else (9 if request.url.path == '/api/documents/scan' else 2) * 1024 * 1024
+            if int(request.headers.get('content-length', '0')) > limit:
+                return JSONResponse({'detail': 'La solicitud supera el tamaño permitido.', 'code': 'TOO_LARGE'}, status_code=413)
         except ValueError:
             return JSONResponse({'detail': 'Solicitud no válida.'}, status_code=400)
-        if request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate'}:
-            key = f'{request.client.host if request.client else "unknown"}:{request.url.path}'
+        received, chunks = 0, []
+        async for chunk in request.stream():
+            received += len(chunk)
+            if received > limit:
+                return JSONResponse({'detail': 'La solicitud supera el tamaño permitido.', 'code': 'TOO_LARGE'}, status_code=413)
+            chunks.append(chunk)
+        request._body = b''.join(chunks)
+        if request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate', '/api/documents/scan'} or request.url.path.endswith('/reanalyze'):
+            bucket = '/api/documents/reanalyze' if request.url.path.endswith('/reanalyze') else request.url.path
+            key = f'{request.client.host if request.client else "unknown"}:{bucket}'
             with attempt_lock:
                 now = time.monotonic()
                 for stale_key in list(attempts):
@@ -140,6 +151,15 @@ def owned(db: Session, artifact_id: str, owner_id: str, kind: str | None = None)
     return artifact
 
 
+def lock_case(db: Session, case_id: str, owner_id: str) -> Artifact:
+    row = db.scalar(select(Artifact).where(
+        Artifact.id == case_id, Artifact.owner_id == owner_id, Artifact.kind == 'cases'
+    ).with_for_update().execution_options(populate_existing=True))
+    if not row:
+        raise HTTPException(404, 'Recurso no disponible.')
+    return row
+
+
 def save_artifact(db: Session, data: dict, user: UserRow, kind: str):
     old = db.get(Artifact, data['id'])
     if old and (old.owner_id != user.id or old.kind != kind):
@@ -164,6 +184,9 @@ def save_artifact(db: Session, data: dict, user: UserRow, kind: str):
         db.add(Artifact(id=data['id'], owner_id=user.id, case_id=data.get('case_id', data['id']), kind=kind, data=data))
     if kind == 'drafts':
         db.add(DraftVersion(draft_id=data['id'], version=data['version'], owner_id=user.id, case_id=data['case_id'], data=dict(data)))
+    labels = {'cases': 'Expediente', 'documents': 'Documento', 'consultations': 'Consulta', 'drafts': 'Borrador'}
+    record_activity(db, user.id, f'{kind}.updated' if old else f'{kind}.created',
+                    f'{labels[kind]} {"actualizado" if old else "guardado"}.', data.get('case_id', data['id']))
     try:
         db.commit()
     except IntegrityError:
@@ -192,6 +215,7 @@ class CaseInput(BaseModel):
     matter: str = Field(min_length=1, max_length=100)
     context: str = Field(default='', max_length=5000)
     status: Literal['En preparación', 'En revisión', 'Completado']
+    procedure_id: str | None = Field(default=None, max_length=80)
 
 
 class DocumentInput(BaseModel):
@@ -209,6 +233,7 @@ class QueryInput(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     document_ids: list[UUID] = Field(default_factory=list, max_length=20)
     mode: Literal['ai', 'document'] = 'ai'
+    consent: bool = False
 
 
 class DraftInput(BaseModel):
@@ -228,6 +253,7 @@ class GenerateDraftInput(BaseModel):
     parties: str = Field(default='', max_length=1000)
     terms: str = Field(default='', max_length=10000)
     mode: Literal['ai', 'template'] = 'ai'
+    consent: bool = False
 
 
 def start_session(db: Session, user: UserRow, response: Response):
@@ -243,7 +269,7 @@ def start_session(db: Session, user: UserRow, response: Response):
 def health():
     database = database_status()
     ai = ai_status()
-    return {'status': 'ok' if database['connected'] and ai['available'] else 'degraded', 'version': '0.3.0', 'mode': 'local', 'database': database, 'ai': ai, 'generation_enabled': ai['available'], 'legal_corpus_ready': False}
+    return {'status': 'ok' if database['connected'] and ai['available'] else 'degraded', 'version': app.version, 'mode': 'local', 'database': database, 'ai': ai, 'generation_enabled': ai['available'], 'legal_corpus_ready': True, 'legal_scope': 'Catálogo inicial de México: resúmenes orientativos y fuentes oficiales, sin corpus completo.'}
 
 
 @app.post('/api/auth/register', status_code=201)
@@ -286,7 +312,7 @@ def logout(response: Response, auth=Depends(identity), db: Session = Depends(db_
 
 @app.get('/api/workspace')
 def workspace(auth=Depends(identity), db: Session = Depends(db_session)):
-    result = {'cases': [], 'documents': [], 'consultations': [], 'drafts': []}
+    result = {'cases': [], 'documents': [], 'consultations': [], 'drafts': [], 'tasks': []}
     for artifact in db.scalars(select(Artifact).where(Artifact.owner_id == auth[0].id)):
         result[artifact.kind].append(artifact.data)
     for kind, field in [('documents', 'created_at'), ('consultations', 'created_at'), ('drafts', 'updated_at')]:
@@ -301,20 +327,44 @@ def export_workspace(auth=Depends(identity), db: Session = Depends(db_session)):
         select(DraftVersion).where(DraftVersion.owner_id == auth[0].id))}
     for draft in result['drafts']:
         revisions[(draft['id'], draft['version'])] = draft
-    return {**result, 'draft_versions': list(revisions.values())}
+    profile = db.get(ProfileRow, auth[0].id)
+    history = [activity_dict(row) for row in db.scalars(select(ActivityRow).where(ActivityRow.owner_id == auth[0].id).order_by(ActivityRow.created_at.desc()))]
+    reviews = [row.data for row in db.scalars(select(DocumentReviewRow).where(DocumentReviewRow.owner_id == auth[0].id))]
+    return {**result, 'draft_versions': list(revisions.values()), 'profile': profile.data if profile else {}, 'history': history, 'document_reviews': reviews,
+            'files_note': 'Las fotos se descargan individualmente desde Documentos; no se incluyen los binarios en este JSON.'}
 
 
 @app.put('/api/cases/{case_id}')
 def put_case(case_id: UUID, body: CaseInput, auth=Depends(identity), db: Session = Depends(db_session)):
     if case_id != body.id:
         raise HTTPException(422, 'Identificador inconsistente.')
-    return save_artifact(db, body.model_dump(mode='json'), auth[0], 'cases')
+    from .catalog import get_procedure
+    if body.country.casefold() not in {'méxico', 'mexico'}:
+        raise HTTPException(422, 'Esta versión cubre únicamente México.')
+    if body.procedure_id and not get_procedure(body.procedure_id):
+        raise HTTPException(422, 'Selecciona un trámite del catálogo.')
+    data = body.model_dump(mode='json')
+    previous = db.get(Artifact, str(case_id))
+    if previous:
+        previous = lock_case(db, str(case_id), auth[0].id)
+        # Server-owned fixture metadata cannot be forged or erased by editing a case.
+        for key in ('example_kit', 'example_profile'):
+            if key in previous.data:
+                data[key] = previous.data[key]
+    return save_artifact(db, data, auth[0], 'cases')
 
 
 @app.delete('/api/cases/{case_id}', status_code=204)
 def delete_case(case_id: UUID, auth=Depends(identity), db: Session = Depends(db_session)):
-    owned(db, str(case_id), auth[0].id, 'cases')
+    lock_case(db, str(case_id), auth[0].id)
+    from .vector_search import delete_case_vectors
+    delete_case_vectors(db, auth[0].id, str(case_id))
+    document_ids = select(Artifact.id).where(Artifact.owner_id == auth[0].id, Artifact.case_id == str(case_id), Artifact.kind == 'documents')
+    db.execute(delete(_pipeline_models.IngestedDocument).where(_pipeline_models.IngestedDocument.owner_id == auth[0].id, _pipeline_models.IngestedDocument.id.in_(document_ids)))
     db.execute(delete(DraftVersion).where(DraftVersion.owner_id == auth[0].id, DraftVersion.case_id == str(case_id)))
+    db.execute(delete(DocumentFile).where(DocumentFile.owner_id == auth[0].id, DocumentFile.case_id == str(case_id)))
+    db.execute(delete(DocumentReviewRow).where(DocumentReviewRow.owner_id == auth[0].id, DocumentReviewRow.case_id == str(case_id)))
+    db.execute(delete(ActivityRow).where(ActivityRow.owner_id == auth[0].id, ActivityRow.case_id == str(case_id)))
     db.execute(delete(Artifact).where(Artifact.owner_id == auth[0].id, Artifact.case_id == str(case_id)))
     db.commit()
 
@@ -338,15 +388,27 @@ def post_document(body: DocumentInput, auth=Depends(identity), db: Session = Dep
 @app.delete('/api/documents/{document_id}', status_code=204)
 def delete_document(document_id: UUID, auth=Depends(identity), db: Session = Depends(db_session)):
     document = owned(db, str(document_id), auth[0].id, 'documents')
+    lock_case(db, document.case_id, auth[0].id)
+    from .vector_search import delete_document_vectors
+    delete_document_vectors(db, auth[0].id, [str(document_id)])
+    db.execute(delete(_pipeline_models.IngestedDocument).where(_pipeline_models.IngestedDocument.id == str(document_id), _pipeline_models.IngestedDocument.owner_id == auth[0].id))
     # Invalidate entire dependent answers, including their copied passages.
     for consultation in db.scalars(select(Artifact).where(Artifact.owner_id == auth[0].id, Artifact.kind == 'consultations')):
         if str(document_id) in consultation.data.get('input_document_ids', []) or any(c['document_id'] == str(document_id) for c in consultation.data.get('citations', [])):
             db.delete(consultation)
-    db.delete(document); db.commit()
+    db.execute(delete(DocumentFile).where(DocumentFile.document_id == str(document_id), DocumentFile.owner_id == auth[0].id))
+    db.execute(delete(DocumentReviewRow).where(DocumentReviewRow.document_id == str(document_id), DocumentReviewRow.owner_id == auth[0].id))
+    record_activity(db, auth[0].id, 'documents.deleted', 'Eliminaste un documento y sus consultas dependientes.', document.case_id)
+    case_id = document.case_id
+    db.delete(document)
+    from .workflows import refresh_case_reviews
+    refresh_case_reviews(db, auth[0], case_id)
+    db.commit()
 
 
 @app.post('/api/consultations', status_code=201)
 def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_session)):
+    require_cloud_consent(body.mode == 'ai', body.consent)
     context = owned(db, str(body.case_id), auth[0].id, 'cases') if body.case_id else None
     if not body.question.strip():
         raise HTTPException(422, 'Escribe una consulta.')
@@ -365,19 +427,19 @@ def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_s
     history = [{'question': item['question'][:1000], 'answer': item['answer'][:1500]}
                for item in previous[-4:] if set(item.get('input_document_ids', [])).issubset(selected_ids)]
     document_snapshots = [dict(d.data) for d in documents]
-    # Do not hold a MySQL transaction open while local inference is running.
+    # Do not hold a MySQL transaction open while cloud inference is running.
     db.rollback()
     try:
-        answer = (prepare_answer(body.question.strip(), context_snapshot, document_snapshots, history)
+        answer = (prepare_answer(body.question.strip(), context_snapshot, document_snapshots, history, owner_id=owner_id, consent=body.consent)
                   if body.mode == 'ai' else prepare_document_review(body.question.strip(), context_snapshot, document_snapshots))
         answer['conversation_id'] = conversation_id
     except AIError as error:
         raise HTTPException(503, str(error)) from None
-    user = validate_publication(db, owner_id, token_hash, context_snapshot['id'], [d['id'] for d in document_snapshots])
+    user = validate_publication(db, owner_id, token_hash, context_snapshot['id'], [d['id'] for d in document_snapshots], expected_documents=document_snapshots)
     return save_artifact(db, answer, user, 'consultations')
 
 
-def validate_publication(db: Session, owner_id: str, token_hash: str, case_id: str, document_ids: list[str]) -> UserRow:
+def validate_publication(db: Session, owner_id: str, token_hash: str, case_id: str, document_ids: list[str], expected_documents: list[dict] | None = None) -> UserRow:
     """Recheck fresh rows; deletion/revocation during inference invalidates output."""
     db.rollback()
     session = db.scalar(select(SessionRow).where(SessionRow.token_hash == token_hash).with_for_update())
@@ -386,15 +448,20 @@ def validate_publication(db: Session, owner_id: str, token_hash: str, case_id: s
     user = db.get(UserRow, owner_id)
     if not user:
         raise HTTPException(401, 'Sesión no disponible.')
+    expected = {d['id']: d for d in expected_documents or []}
     for artifact_id in ([case_id] if case_id else []) + sorted(set(document_ids)):
         current = db.scalar(select(Artifact).where(Artifact.id == artifact_id).with_for_update())
         if not current or current.owner_id != owner_id or current.case_id != case_id:
             raise HTTPException(409, 'El expediente o sus documentos cambiaron durante la generación. La respuesta no se ha guardado.')
+        snapshot = expected.get(artifact_id)
+        if snapshot and any(current.data.get(key) != snapshot.get(key) for key in ('text', 'generation', 'extraction_revision')):
+            raise HTTPException(409, 'La lectura de un documento cambió durante la generación. Vuelve a consultar con los datos actualizados.')
     return user
 
 
 @app.post('/api/drafts/generate', status_code=201)
 def generate_draft(body: GenerateDraftInput, auth=Depends(identity), db: Session = Depends(db_session)):
+    require_cloud_consent(body.mode == 'ai', body.consent)
     context = owned(db, str(body.case_id), auth[0].id, 'cases')
     owner_id, token_hash, snapshot = auth[0].id, auth[1].token_hash, dict(context.data)
     db.rollback()
@@ -442,3 +509,21 @@ def delete_draft(draft_id: UUID, auth=Depends(identity), db: Session = Depends(d
     draft = owned(db, str(draft_id), auth[0].id, 'drafts')
     db.execute(delete(DraftVersion).where(DraftVersion.draft_id == str(draft_id), DraftVersion.owner_id == auth[0].id))
     db.delete(draft); db.commit()
+
+
+def require_cloud_consent(uses_ai: bool, consent: bool):
+    provider = os.getenv('JURIDIA_AI_PROVIDER', 'gemini').strip().lower()
+    if uses_ai and provider in {'openai', 'gemini'} and not consent:
+        label = 'Gemini (Google)' if provider == 'gemini' else 'OpenAI'
+        raise HTTPException(422, f'Autoriza el envío de la consulta y su contexto a {label} antes de continuar.')
+
+
+# Imported after shared auth and artifact helpers to keep one canonical ORM model.
+from .workflows import router as workflows_router  # noqa: E402
+app.include_router(workflows_router)
+from .vector_routes import router as vector_router  # noqa: E402
+app.include_router(vector_router)
+from .case_tasks import router as tasks_router  # noqa: E402
+app.include_router(tasks_router)
+from .examples import router as examples_router  # noqa: E402
+app.include_router(examples_router)

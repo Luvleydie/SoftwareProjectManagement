@@ -7,6 +7,9 @@ import type {
   ServiceHealth,
   User,
   Workspace,
+  Checklist, Procedure, Profile, HistoryEntry, OfficialSource, VectorIndexStatus,
+  CaseTask, ExtractionFields,
+  ExampleKit, DocumentReviewEntry,
 } from "./types";
 
 export const API_MODE = import.meta.env.VITE_DATA_MODE !== "demo";
@@ -21,7 +24,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     credentials: "same-origin",
     headers: {
-      "Content-Type": "application/json",
+      ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(csrf ? { "X-CSRF-Token": csrf } : {}),
       ...options.headers,
     },
@@ -38,13 +41,42 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new ApiError(
       typeof body?.detail === "string"
         ? body.detail
-        : "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.", response.status,
+        : typeof body?.detail?.detail === "string"
+          ? body.detail.detail
+          : "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.", response.status,
     );
   }
   if (response.status === 204) return undefined as T;
   return response.json();
 }
 export const api = {
+  procedures: () => request<Procedure[]>("/procedures"),
+  legalSources: () => request<OfficialSource[]>("/legal-sources"),
+  profile: () => request<Profile>("/profile"),
+  saveProfile: (value: Profile) => request<Profile>("/profile", { method: "PUT", body: JSON.stringify(value) }),
+  history: () => request<HistoryEntry[]>("/history"),
+  createExamples: () => request<ExampleKit>("/examples", { method: "POST", body: JSON.stringify({}) }),
+  documentReviews: (documentId: string) => request<DocumentReviewEntry[]>(`/documents/${documentId}/reviews`),
+  checklist: (caseId: string) => request<Checklist>(`/cases/${caseId}/checklist`),
+  vectorIndex: (caseId: string) => request<VectorIndexStatus>(`/cases/${encodeURIComponent(caseId)}/vector-index`),
+  prepareVectorIndex: (caseId: string) => request<VectorIndexStatus>(`/cases/${encodeURIComponent(caseId)}/vector-index`, {
+    method: "POST", body: JSON.stringify({ consent: true }),
+  }),
+  scanDocument: (value: {case_id: string; name: string; kind: string; image_data: string; consent: boolean}) => request<Document>("/documents/scan", { method: "POST", body: JSON.stringify(value) }),
+  reanalyzeDocument: (documentId: string) => request<Document>(`/documents/${documentId}/reanalyze`, { method: "POST", body: JSON.stringify({consent: true}) }),
+  checkDocument: (documentId: string) => request<Document>(`/documents/${documentId}/check`, { method: "POST" }),
+  correctExtraction: (documentId: string, value: { expected_revision: number; text: string; reason: string; fields?: ExtractionFields }) => request<Document>(`/documents/${documentId}/extraction`, { method: "PATCH", body: JSON.stringify(value) }),
+  caseTasks: (caseId: string) => request<CaseTask[]>(`/cases/${caseId}/tasks`),
+  createTask: (caseId: string, value: Pick<CaseTask, "title" | "notes" | "due_date">) => request<CaseTask>(`/cases/${caseId}/tasks`, { method: "POST", body: JSON.stringify(value) }),
+  updateTask: (task: CaseTask) => request<CaseTask>(`/cases/${task.case_id}/tasks/${task.id}`, { method: "PATCH", body: JSON.stringify({ title: task.title, notes: task.notes, due_date: task.due_date, completed: task.completed, expected_revision: task.revision }) }),
+  deleteTask: (task: CaseTask) => request<void>(`/cases/${task.case_id}/tasks/${task.id}?expected_revision=${task.revision}`, { method: "DELETE" }),
+  async ingestDocument(caseId: string, file: File) {
+    const body = new FormData();
+    body.append("file", file);
+    return request<{ document_id: string; workspace_document: Document }>(
+      `/pipeline/ingest?case_id=${encodeURIComponent(caseId)}`, { method: "POST", body },
+    );
+  },
   health: () => request<ServiceHealth>("/health"),
   async me() {
     const result = await request<{ user: User; csrf: string }>("/auth/me");
@@ -82,7 +114,7 @@ export const api = {
     }),
   deleteDocument: (docId: string) =>
     request<void>(`/documents/${docId}`, { method: "DELETE" }),
-  consult: (caseId: string, question: string, documentIds: string[], mode: "ai" | "document", conversationId?: string) =>
+  consult: (caseId: string, question: string, documentIds: string[], mode: "ai" | "document", conversationId?: string, consent = false) =>
     request<Consultation>("/consultations", {
       method: "POST",
       body: JSON.stringify({
@@ -91,6 +123,7 @@ export const api = {
         question,
         document_ids: documentIds,
         mode,
+        consent,
       }),
     }),
   saveDraft: (value: Draft) =>

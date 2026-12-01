@@ -6,23 +6,17 @@ incluyendo Markdown, chunks y metadatos de trazabilidad.
 Este modelo se importa tanto desde la CLI (rag/) como desde las rutas
 FastAPI (backend/) para mantener una sola definición.
 """
-from sqlalchemy import Column, DateTime, Integer, String, Text, JSON
+from sqlalchemy import Column, DateTime, Integer, String, Text, JSON, UniqueConstraint
+from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.sql import func
 
-import sys
-import os
-
-# Reutilizar Base del backend
-_backend_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'backend')
-if _backend_dir not in sys.path:
-    sys.path.insert(0, _backend_dir)
-
-from app.database import Base
+from .database import Base
 
 
 class IngestedDocument(Base):
     """Documento procesado por el pipeline de ingesta RAG."""
     __tablename__ = 'ingested_documents'
+    __table_args__ = (UniqueConstraint('owner_id', 'sha256', name='uq_ingested_owner_sha'),)
 
     id = Column(String(36), primary_key=True)
 
@@ -41,7 +35,7 @@ class IngestedDocument(Base):
     language_hint = Column(String(10), nullable=False, default='es')
 
     # Markdown generado
-    markdown = Column(Text, nullable=False)
+    markdown = Column(Text().with_variant(MEDIUMTEXT(), 'mysql', 'mariadb'), nullable=False)
     markdown_size = Column(Integer, nullable=False, default=0)
 
     # Chunks para embeddings (JSON: list[ChunkData])
