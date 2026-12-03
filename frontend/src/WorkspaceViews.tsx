@@ -4,6 +4,7 @@ import CaseTasksPanel from "./CaseTasksPanel";
 import ExtractionEditor from "./ExtractionEditor";
 import ExampleDocuments from "./ExampleDocuments";
 import DocumentReviewHistory from "./DocumentReviewHistory";
+import DocumentReviewBadge from "./DocumentReviewBadge";
 import {
   BookOpen,
   CalendarDays,
@@ -342,7 +343,7 @@ export function DocumentsView({
                   {Math.max(1, Math.ceil(d.size / 1024))} KB
                 </span>
               </button>
-              <span className={`review-badge ${isPhotoDocument(d) ? d.review?.status === "observed" ? "clear" : "warning" : "pending"}`}>{isPhotoDocument(d) ? d.review?.status === "observed" ? "Sin diferencias detectadas" : d.scan ? "Por revisar" : "Lectura pendiente" : "Texto disponible"}</span>
+              <DocumentReviewBadge document={d} />
               <button
                 className="button secondary"
                 onClick={() => {

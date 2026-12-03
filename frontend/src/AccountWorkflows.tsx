@@ -10,6 +10,7 @@ import ExtractionEditor from "./ExtractionEditor";
 import CaseTasksPanel from "./CaseTasksPanel";
 import SaulScene from "./SaulScene";
 import DocumentReviewHistory from "./DocumentReviewHistory";
+import DocumentReviewBadge from "./DocumentReviewBadge";
 
 export const documentKinds: Record<string, string> = { identification: "Identificación", birth_certificate: "Acta de nacimiento", curp: "Constancia CURP", address_proof: "Comprobante de domicilio", receipt: "Recibo o comprobante de compra", contract: "Contrato", other: "Otro documento" };
 export function isPhotoDocument(document: PrivateDocument) { return document.mime_type?.startsWith("image/") === true; }
@@ -98,9 +99,9 @@ export function DocumentReviewDialog({ document, onClose, onSaved, health }: { d
     const codes: Record<string, string[]> = {
       full_name: ["PROFILE_FULL_NAME", "CROSS_FULL_NAME", "MISSING_NAME"],
       curp: ["PROFILE_CURP", "CROSS_CURP", "CURP_FORMAT", "MISSING_CURP"],
-      birth_date: ["PROFILE_BIRTH_DATE", "CROSS_BIRTH_DATE", "INVALID_BIRTH_DATE"],
+      birth_date: ["PROFILE_BIRTH_DATE", "CROSS_BIRTH_DATE", "INVALID_BIRTH_DATE", "MISSING_BIRTH_DATE"],
       address: ["ADDRESS_DIFFERENCE", "MISSING_ADDRESS"],
-      expiry_date: ["EXPIRED"],
+      expiry_date: ["EXPIRED", "MISSING_EXPIRY_DATE"],
     };
     return value.review?.issues.some(issue => issue.severity === "warning" && codes[key]?.includes(issue.code));
   }
@@ -125,7 +126,7 @@ export function DocumentReviewDialog({ document, onClose, onSaved, health }: { d
     <div className="review-layout">
       <a className="saved-photo" href={`/api/documents/${value.id}/file`} target="_blank" rel="noreferrer"><img src={`/api/documents/${value.id}/file`} alt={`Foto guardada: ${value.name}`} /><span>Abrir foto guardada <ExternalLink size={14} /></span></a>
       <div>
-        <span className={`review-badge ${value.review?.status === "observed" ? "clear" : "warning"}`}>{value.review?.status === "observed" ? "Sin diferencias detectadas" : "Revisión pendiente"}</span>
+        <DocumentReviewBadge document={value} />
         <p className="small muted">{documentKinds[value.kind || "other"]} · {dateLabel(value.created_at, true)}</p>
         {value.scan_error && <p className="form-error" role="alert">Foto guardada. {value.scan_error}</p>}
         {value.scan ? <><p>{value.scan.summary}</p><dl className="extracted-fields">{([['full_name', 'Nombre'], ['curp', 'CURP'], ['birth_date', 'Nacimiento'], ['address', 'Domicilio'], ['expiry_date', 'Vigencia']] as const).map(([key, label]) => <div key={key} className={fieldNeedsReview(key) ? "field-warning" : ""}><dt>{label}{fieldNeedsReview(key) && <span className="field-warning-label"><FileWarning size={13} aria-hidden="true" /> Revisar</span>}</dt><dd>{value.scan?.[key] || "No leído"}</dd></div>)}</dl></> : <p>La foto está guardada; todavía no tiene una lectura de IA.</p>}

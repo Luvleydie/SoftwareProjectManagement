@@ -49,7 +49,7 @@ header.text = 'juridIA   /   Manual de usuario'
 header.runs[0].font.size = Pt(9)
 footer = section.footer.paragraphs[0]
 footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-footer.add_run('Edición del 1 de diciembre de 2026    ·    ')
+footer.add_run('Edición del 2 de diciembre de 2026    ·    ')
 for field in ('PAGE', 'NUMPAGES'):
     if field == 'NUMPAGES':
         footer.add_run(' / ')
@@ -147,7 +147,7 @@ def table(headers, rows, widths):
 
 p('Manual de usuario de juridIA', 'Title')
 p('Trámites y documentos con asistencia de IA', 'Subtitle')
-p('Guía de la aplicación local para México\nEdición del 1 de diciembre de 2026')
+p('Guía de la aplicación local para México\nEdición del 2 de diciembre de 2026')
 picture('mvp-login.png', 'Pantalla de acceso con el diseño inspirado en Better Call Saul.', max_height=3.8)
 heading('Qué aprenderás')
 p('Esta guía te acompaña desde la creación de tu cuenta hasta la preparación de un expediente, la lectura de fotos y la consulta de documentos con IA. Está dirigida a las personas que usarán la aplicación, sin necesidad de conocimientos de programación.')
@@ -219,7 +219,7 @@ p('La búsqueda semántica transforma fragmentos en vectores para encontrar cont
 p('Los documentos sin cambios reutilizan su índice. Si hay muchos, se preparan hasta 20 por lote y puedes repetir el proceso. Si la búsqueda semántica no está disponible, la consulta puede usar fragmentos por palabras clave; el detalle de la respuesta indica el método utilizado.')
 
 page('8 Consultar a la IA')
-steps(['Abre Chat y crea un Nuevo chat cuando cambies de asunto.', 'Despliega Contexto y documentos. Elige un expediente y marca únicamente los archivos que necesitas consultar.', 'Escribe una pregunta concreta. Autoriza el envío al proveedor indicado y pulsa Enviar; también puedes usar Enter. Mayús y Enter inserta una línea nueva.', 'Lee la respuesta y abre Fuentes y detalles para revisar fragmentos, enlaces, límites y tiempos de respuesta.'])
+steps(['Abre Chat y crea un Nuevo chat cuando cambies de asunto.', 'Despliega Contexto y documentos. Elige un expediente y marca los archivos que vas a consultar. También puedes usar Adjuntar documento para cargar un PDF, DOCX o TXT desde el chat.', 'Escribe una pregunta concreta. Autoriza el envío al proveedor indicado y pulsa Enviar; también puedes usar Enter. Mayús y Enter inserta una línea nueva.', 'Lee la respuesta y abre Fuentes y detalles para revisar fragmentos, enlaces, límites y tiempos de respuesta.'])
 picture('manual-chat.png', 'Ejemplo de interfaz con una respuesta simulada. Las respuestas reales dependen del proveedor configurado.', max_height=3.5)
 heading('Preguntas que ayudan')
 p('Para un documento: «¿Qué fecha de entrega aparece en el archivo seleccionado? Cita el fragmento». Para una guía: «¿Qué debo revisar para preparar una corrección de CURP?». Añade los hechos relevantes sin incluir datos personales que no sean necesarios.')
@@ -272,7 +272,7 @@ steps(['En XAMPP, comprueba que MySQL está funcionando en el puerto 3306.', 'Ab
 table(['Servicio', 'Dirección o puerto'], [('Aplicación', 'http://127.0.0.1:5173/'), ('API y estado', 'http://127.0.0.1:8000/api/health'), ('MySQL de XAMPP', '127.0.0.1:3306'), ('Apache de XAMPP', '80 y 443; sin cambios')], [2.6, 4.4])
 heading('Comando de arranque desde PowerShell')
 p(r'.\iniciar.cmd')
-p('No es necesario activar .venv para usar este iniciador. El error Unexpected token ) se debe a un paréntesis de cierre sin su apertura. Evita copiar las barras invertidas o el texto de History restored que aparecieron en conversaciones anteriores. Usa la carpeta bettercallsaul; la copia Bautista es otra instalación.')
+p('Ejecuta el comando desde la carpeta del proyecto. El iniciador utiliza el entorno de Python instalado en backend. Si PowerShell muestra Unexpected token ), vuelve a escribir el comando tal como aparece arriba.')
 heading('Configuración de IA')
 p('Las claves viven únicamente en backend/.env, excluido de Git. Esta instalación está configurada para Gemini; el código también admite OpenAI. No utiliza Ollama. La clave y el modelo deben estar habilitados en la cuenta del proveedor y tener cuota disponible. Configurado indica que existe una clave; Verificado requiere una llamada exitosa.')
 p('La búsqueda semántica utiliza un modelo de embeddings y guarda vectores de los textos. No descarga un modelo local ni reentrena ChatGPT o Gemini. Cambiar de proveedor o de modelo puede requerir preparar los índices de nuevo.')
@@ -288,8 +288,8 @@ table(['Ejemplo', 'Qué debes comprobar'], [
 steps(['Revisa las imágenes y el resultado esperado de cada ejercicio.', 'Autoriza el envío a Gemini u OpenAI y pulsa Analizar ejemplos con IA. Se leen uno por uno; espera a que termine cada solicitud.', 'Compara el resultado observado con el esperado. Abre un documento para revisar los campos leídos y los avisos concretos.', 'Despliega Historial de revisiones. Comprueba la fecha, el resultado y los datos de cada lectura o comparación. Recarga y vuelve a abrir el documento para confirmar que permanecen guardados.'])
 if (ASSETS / 'practice-results.png').exists():
     picture('practice-results.png', 'Los campos señalados muestran lo que leyó la IA y lo que figura en la referencia ficticia.', max_height=2.7)
-p('El resultado esperado es una guía del ejercicio, no una respuesta de la IA. Si el proveedor falla o no puede leer un campo, la aplicación conserva el aviso; no lo sustituye por una respuesta preparada. Un documento sintético puede recibir observaciones adicionales precisamente porque no es oficial.')
-p('Comparar con titular de ejemplo recalcula la comparación sin una llamada nueva a IA. Volver a escanear sí solicita una lectura nueva. El historial permite distinguir lecturas, comparaciones y correcciones manuales; no certifica autenticidad ni aceptación de un trámite.')
+p('«Coinciden los datos leídos» indica que los campos del ejercicio concuerdan con la referencia y la vigencia sigue en curso. Debajo pueden aparecer notas sobre la imagen, por ejemplo si el proveedor reconoce que la tarjeta es ficticia. Una lectura incompleta o una discrepancia se señala en el resultado.')
+p('Usa Comparar con titular de ejemplo para recalcular el resultado con los campos guardados. Volver a escanear solicita una lectura nueva. El historial muestra los campos y avisos que existían en el momento de cada revisión.')
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 doc.save(OUT)

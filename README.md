@@ -10,7 +10,7 @@ Esta versión integra los cambios de ingesta, validación de archivos y recupera
 2. Autoriza el envío al proveedor indicado y pulsa **Analizar ejemplos con IA**. La primera imagen tiene los datos de referencia, la segunda cambia el nombre y la CURP y la tercera tiene la vigencia vencida.
 3. Selecciona **Revisar documento → Historial de revisiones** para consultar la lectura, sus campos y los avisos. **Historial** muestra también la actividad por expediente. Al volver a abrir la práctica se recuperan los resultados guardados.
 
-El servidor de esta instalación utiliza Gemini Flash Lite y embeddings de 768 dimensiones. En la prueba con las tres imágenes, Gemini leyó las coincidencias y señaló ambas diferencias y la fecha vencida. Una consulta con recuperación vectorial devolvió una cita privada en 4.8 s. [Verificación de la integración](Documentation/VERIFICACION-IMPLEMENTACION.md).
+El servidor de esta instalación utiliza Gemini Flash Lite y embeddings de 768 dimensiones. El 2 de diciembre Gemini leyó las tres imágenes en 1.97 a 2.39 s por documento. La aplicación señaló los cambios de nombre y CURP y la vigencia vencida. Una consulta con búsqueda vectorial recuperó una cita privada en 2.33 s. [Verificación de la integración](Documentation/VERIFICACION-IMPLEMENTACION.md).
 
 El manual ilustrado se abre desde **Configuración → Manual de usuario**. [Descargar PDF](frontend/public/manual/Manual-de-usuario-juridIA.pdf) · [Descargar Word editable](frontend/public/manual/Manual-de-usuario-juridIA.docx).
 

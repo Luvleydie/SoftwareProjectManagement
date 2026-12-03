@@ -1,5 +1,17 @@
 # Verificación de la integración
 
+## Comprobación del 2 de diciembre de 2026
+
+La revisión partió de `main` en `46e6d45`. Con Gemini y MySQL en ejecución, cada imagen produjo una revisión guardada. Se usaron datos ficticios y se eliminó la cuenta temporal al terminar.
+
+| Ejemplo | Resultado de la comparación | Tiempo |
+| --- | --- | ---: |
+| Titular de referencia | Coinciden los datos leídos. Se conservó una nota del proveedor. | 2.39 s |
+| Otra persona | Se señalaron las diferencias de nombre y CURP. | 1.97 s |
+| Vigencia vencida | Se señaló la fecha de vencimiento. | 2.37 s |
+
+El chat recuperó un fragmento privado con vectores de 768 dimensiones y devolvió el folio solicitado con su cita en 2.33 s. Las pruebas automatizadas pasaron con 132 casos del backend, 15 del frontend y 17 recorridos del navegador. El recorrido de práctica comprueba que el panel, el detalle y la revisión histórica muestran la misma comparación y conservan la observación del proveedor.
+
 ## Integración del 1 de diciembre de 2026
 
 Se incorporaron los tres cambios de main hasta e56cedf. La validación previa de archivos, sus metadatos y el adjunto del chat utilizan la misma ingesta privada. La aplicación guarda los vectores en el MySQL de XAMPP. El módulo adicional de PostgreSQL/pgvector del repositorio está disponible por separado.

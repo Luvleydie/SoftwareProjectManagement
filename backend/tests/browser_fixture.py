@@ -51,11 +51,11 @@ def main():
                       item['scenario'] for item in EXAMPLES}
 
     def scan(_image_bytes, _mime_type):
-        scenario = example_images.get(hashlib.sha256(_image_bytes).hexdigest(), 'matching')
-        printed = example_fields(scenario)
+        scenario = example_images.get(hashlib.sha256(_image_bytes).hexdigest())
+        printed = example_fields(scenario or 'matching')
         fields = {key: printed[key] for key in ('full_name', 'curp', 'birth_date', 'address', 'expiry_date')}
         return ({'readable': True, 'document_kind': 'identification', **fields,
-                 'confidence': .96, 'warnings': [],
+                 'confidence': .96, 'warnings': ['La tarjeta indica que es ficticia.'] if scenario == 'matching' else [],
                  'summary': 'Lectura simulada exclusivamente para pruebas de interfaz.',
                  'text': 'DOCUMENTO SINTÉTICO DE PRUEBA. ' + '. '.join(fields.values())}, generation)
 

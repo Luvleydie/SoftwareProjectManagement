@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Clock3, RefreshCw } from "lucide-react";
 import { api, API_MODE } from "./api";
 import type { Document, DocumentReviewEntry } from "./types";
+import DocumentReviewBadge from "./DocumentReviewBadge";
 
 const labels = { scan: "Primera lectura", reanalyze: "Nueva lectura con IA", compare: "Comparación de datos", correction: "Corrección manual" };
 const dates = new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short" });
@@ -15,7 +16,7 @@ export default function DocumentReviewHistory({ document }: { document: Document
   useEffect(() => {
     if (!expanded || !API_MODE) return;
     let active = true;
-    setLoading(true); setError("");
+    setLoading(true); setError(""); setItems([]);
     api.documentReviews(document.id).then(value => { if (active) setItems(value); })
       .catch(e => { if (active) setError((e as Error).message); })
       .finally(() => { if (active) setLoading(false); });
@@ -30,11 +31,11 @@ export default function DocumentReviewHistory({ document }: { document: Document
     {!loading && !error && !items.length && <p className="small muted">Aún no hay revisiones guardadas. Analiza o compara el documento para registrar una.</p>}
     {!!items.length && <ol className="review-history-list">{items.map(item => <li key={item.id}>
       <div className="review-history-title"><strong>{labels[item.action] || item.action}</strong><time dateTime={item.created_at}>{dates.format(new Date(item.created_at))}</time></div>
-      {item.scan_error ? <p className="form-error">Lectura no completada: {item.scan_error}</p> : <span className={`review-badge ${!item.review ? "pending" : item.review.status === "observed" ? "clear" : "warning"}`}>{!item.review ? "Texto actualizado" : item.review.status === "observed" ? "Sin diferencias detectadas" : "Con observaciones"}</span>}
+      {item.scan_error ? <p className="form-error">Lectura no completada: {item.scan_error}</p> : <DocumentReviewBadge document={document} revision={item} />}
       {item.review?.issues.filter(issue => issue.severity === "warning").map(issue => <p className="small review-history-warning" key={issue.code}>{issue.message}</p>)}
       {item.correction_reason && <p className="small">Motivo: {item.correction_reason}</p>}
       {item.fields && <details className="review-history-fields"><summary>Datos de esta revisión</summary><dl className="extracted-fields">{([['full_name', 'Nombre'], ['curp', 'CURP'], ['birth_date', 'Nacimiento'], ['address', 'Domicilio'], ['expiry_date', 'Vigencia']] as const).map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{item.fields?.[key] || "No leído"}</dd></div>)}</dl></details>}
-      <p className="small muted">Revisión de lectura {item.extraction_revision}{item.generation && (item.action === "scan" || item.action === "reanalyze") ? ` · ${item.generation.model}` : " · Sin nueva llamada a IA"}</p>
+      <p className="small muted">Revisión de lectura {item.extraction_revision} · {item.action === "scan" || item.action === "reanalyze" ? item.generation?.model || "Intento de lectura con IA" : "Sin nueva llamada a IA"}</p>
     </li>)}</ol>}
   </details>;
 }

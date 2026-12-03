@@ -6,6 +6,7 @@ import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import type { Document, ExampleKit, ServiceHealth } from "./types";
 import { DocumentReviewDialog } from "./AccountWorkflows";
 import RequestProgress from "./RequestProgress";
+import { reviewResult } from "./DocumentReviewBadge";
 
 const names = { matching: "Datos coincidentes", mismatch: "Datos diferentes", expired: "Vigencia vencida" };
 const comparisonFields = [
@@ -13,15 +14,6 @@ const comparisonFields = [
   { code: "PROFILE_CURP", key: "curp", label: "CURP" },
   { code: "PROFILE_BIRTH_DATE", key: "birth_date", label: "Nacimiento" },
 ] as const;
-
-export function exampleResult(document: Document) {
-  if (document.scan_error) return { label: "Lectura pendiente", tone: "warning" };
-  if (!document.scan) return { label: "Sin analizar", tone: "pending" };
-  const warnings = document.review?.issues.filter(issue => issue.severity === "warning" && !issue.code.startsWith("SCAN_WARNING_"));
-  return document.scan.readable && warnings?.length === 0
-    ? { label: "Sin diferencias detectadas", tone: "clear" }
-    : { label: "Hay observaciones", tone: "warning" };
-}
 
 export default function ExampleDocuments({ health, onClose, onChanged }: {
   health: ServiceHealth | null; onClose: () => void; onChanged: (caseId: string) => Promise<void>;
@@ -69,13 +61,16 @@ export default function ExampleDocuments({ health, onClose, onChanged }: {
         setProgress(index + 1);
         const document = await api.reanalyzeDocument(kit.documents[index].id);
         setKit(previous => previous ? { ...previous, documents: previous.documents.map(item => item.id === document.id ? document : item) } : previous);
-        await onChanged(kit.case_id);
         if (document.scan_error) {
           setError("La IA no completó esta lectura. Se conservó el intento en el historial. Abre el documento para reintentar.");
           break;
         }
       }
     } catch (e) { setError((e as Error).message); }
+    // Each result is already visible. Refresh the rest of the workspace once,
+    // including when a later reading failed or the user stopped the batch.
+    try { await onChanged(kit.case_id); }
+    catch (e) { setError(previous => previous || (e as Error).message); }
     finally { setBusy(false); setConsent(false); setStopping(false); }
   }
 
@@ -85,7 +80,7 @@ export default function ExampleDocuments({ health, onClose, onChanged }: {
     {kit && <>
       <div className="example-reference"><FlaskConical size={21} /><div><strong>Titular de referencia</strong><span>{kit.reference_profile.full_name} · {kit.reference_profile.curp}</span><span>Nacimiento: {kit.reference_profile.birth_date}</span></div><span className="example-stamp">SIN VALIDEZ LEGAL</span></div>
       <div className="example-documents">{kit.documents.map(document => {
-        const result = exampleResult(document);
+        const result = reviewResult(document);
         const issues = document.review?.issues.filter(issue => issue.severity === "warning") || [];
         const differences = comparisonFields.filter(field => issues.some(issue => issue.code === field.code));
         const remaining = issues.filter(issue => !differences.some(field => field.code === issue.code));

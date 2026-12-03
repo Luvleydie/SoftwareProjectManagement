@@ -58,6 +58,7 @@ export interface DocumentReviewEntry {
   scan_error?: string | null;
   generation?: GenerationMetadata | null;
   fields?: Partial<DocumentScan> | null;
+  readable?: boolean | null;
   correction_reason?: string | null;
 }
 export type ExtractionFields = Pick<DocumentScan, "full_name" | "curp" | "birth_date" | "address" | "expiry_date">;
