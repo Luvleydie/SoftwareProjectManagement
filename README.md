@@ -1,5 +1,7 @@
 # juridIA México · Better Call Saul
 
+La [entrega académica A7](Software_Project/README.md) reúne el informe de cierre, el presupuesto editable, la presentación y la documentación para recibir el proyecto.
+
 juridIA ayuda a preparar tres trámites mexicanos: corrección de CURP, copia del acta de nacimiento y queja individual ante PROFECO. Cada cuenta guarda sus expedientes, documentos, consultas y revisiones en MySQL de XAMPP. La interfaz utiliza React y la API, FastAPI.
 
 Esta versión integra los cambios de ingesta, validación de archivos y recuperación de [e56cedf](https://github.com/Luvleydie/SoftwareProjectManagement/commit/e56cedf). Puedes adjuntar PDF, DOCX o TXT al chat de un expediente, tomar una foto, revisar los campos leídos y contrastarlos con los datos de su titular.
