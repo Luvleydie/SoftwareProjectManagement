@@ -14,7 +14,7 @@ La entrega A7 incluye la presentación editable, el informe de cierre y el presu
 2. Autoriza el envío al proveedor indicado y pulsa **Analizar ejemplos con IA**. La primera imagen tiene los datos de referencia, la segunda cambia el nombre y la CURP y la tercera tiene la vigencia vencida.
 3. Selecciona **Revisar documento → Historial de revisiones** para consultar la lectura, sus campos y los avisos. **Historial** muestra también la actividad por expediente. Al volver a abrir la práctica se recuperan los resultados guardados.
 
-El servidor de esta instalación usa Gemini Flash Lite y vectores de 768 dimensiones. En la prueba del 7 de diciembre, el sistema señaló el nombre y la CURP diferentes, identificó la vigencia vencida y recuperó un folio con una cita de su documento en 2.53 s. [Resultados e historial de la prueba](Documentation/VERIFICACION-IMPLEMENTACION.md).
+El servidor de esta instalación usa Gemini Flash Lite y vectores de 768 dimensiones. En las pruebas del 7 y 8 de diciembre, el chat recuperó el folio correcto y citó el documento. La primera consulta tomó 2.53 s. La segunda tomó 28.57 s en total e incluyó dos reintentos por interrupciones de Gemini. [Resultados de las pruebas con los documentos de ejemplo](Documentation/VERIFICACION-IMPLEMENTACION.md).
 
 El manual ilustrado se abre desde **Configuración → Manual de usuario**. [Descargar PDF](frontend/public/manual/Manual-de-usuario-Better-Call-Saul.pdf) · [Descargar Word editable](frontend/public/manual/Manual-de-usuario-Better-Call-Saul.docx).
 

@@ -1,5 +1,11 @@
 # Verificación de la integración
 
+## Prueba del 8 de diciembre de 2026
+
+Se reinició la aplicación con MySQL de XAMPP en el puerto 3306 y se procesaron tres imágenes de práctica con Gemini. Los datos del primer documento coincidieron con la referencia. El segundo señaló diferencias de nombre y CURP. El tercero señaló la vigencia vencida. El historial conservó las tres revisiones y el intento fallido que precedió a la primera lectura.
+
+En un expediente temporal, el chat recuperó el folio `MX-7281` mediante el índice de 768 dimensiones y citó el documento seleccionado. La consulta tomó 28.57 s en total, incluidos dos reintentos explícitos tras fallos temporales de Gemini. Se eliminó la cuenta de prueba al terminar.
+
 ## Better Call Saul, 7 de diciembre de 2026
 
 La prueba de la instalación local usó una cuenta temporal, MySQL de XAMPP y Gemini 3.5 Flash Lite. Se abrieron de nuevo el historial y los resultados de las tres imágenes ficticias.
