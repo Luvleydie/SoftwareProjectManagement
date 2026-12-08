@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   Scale,
   MessagesSquare,
@@ -12,6 +13,7 @@ import {
   ClipboardList,
   UserRound,
   History,
+  Menu,
 } from "lucide-react";
 import { API_MODE, api } from "./api";
 import { useWorkspace } from "./useWorkspace";
@@ -42,11 +44,18 @@ const navigation = [
 
 export default function App() {
   const w = useWorkspace();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const pageTitle = useRef<HTMLHeadingElement>(null);
   const {
     view,
     data,
     navigate,
   } = w;
+  function openSection(next: typeof view) {
+    const moveFocus = w.mobileMenu;
+    navigate(next);
+    if (moveFocus) requestAnimationFrame(() => pageTitle.current?.focus());
+  }
   const initials = w.user?.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "BC";
   if (w.loading)
     return (
@@ -75,31 +84,36 @@ export default function App() {
       <a href="#main-content" className="skip-link">
         Saltar al contenido
       </a>
-      <aside className="sidebar">
-        <a className="brand" href="#inicio" onClick={() => navigate("inicio")}>
+      <aside className="sidebar" data-menu-open={w.mobileMenu} onKeyDown={event => {
+        if (event.key === "Escape" && w.mobileMenu) { w.setMobileMenu(false); menuButton.current?.focus(); }
+      }}>
+        <a className="brand" href="#inicio" onClick={() => openSection("inicio")}>
           <SaulBrand />
         </a>
-        <nav aria-label="Navegación principal">
+        <button ref={menuButton} type="button" className="menu-toggle" aria-expanded={w.mobileMenu} aria-controls="workspace-navigation workspace-account" onClick={() => w.setMobileMenu(!w.mobileMenu)}>
+          {w.mobileMenu ? <X size={18} /> : <Menu size={18} />} Menú
+        </button>
+        <nav id="workspace-navigation" aria-label="Navegación principal">
           {navigation.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               aria-label={label}
-              onClick={() => navigate(id)}
+              onClick={() => openSection(id)}
               className={`nav-item ${(view === id || (id === "consultas" && view === "inicio")) ? "active" : ""}`}
               aria-current={(view === id || (id === "consultas" && view === "inicio")) ? "page" : undefined}
             >
               <Icon size={19} />
               {label}
-              {id === "expedientes" && (
+              {id === "expedientes" && data.cases.length > 0 && (
                 <span className="nav-count">{data.cases.length}</span>
               )}
             </button>
           ))}
         </nav>
-        <div className="sidebar-bottom">
+        <div id="workspace-account" className="sidebar-bottom">
           <button
             className={`nav-item ${view === "ajustes" ? "active" : ""}`}
-            onClick={() => navigate("ajustes")}
+            onClick={() => openSection("ajustes")}
           >
             <Settings2 size={19} /> Configuración
           </button>
@@ -118,7 +132,7 @@ export default function App() {
         <main id="main-content">
           <div className="page-heading">
             <div>
-              <h1>
+              <h1 ref={pageTitle} tabIndex={-1}>
                 {view === "inicio"
                   ? "Chat"
                   : (navigation.find((n) => n.id === view)?.label ??
@@ -160,6 +174,7 @@ export default function App() {
           {view === "borradores" && (
             <DraftsView
               data={data}
+              onCreateCase={w.createCase}
               onSave={w.saveDraft}
               onGenerate={w.generateDraft}
               onDelete={w.deleteDraft}

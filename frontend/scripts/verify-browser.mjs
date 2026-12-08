@@ -24,6 +24,8 @@ async function check(name, action) {
   console.log(`PASS ${name}`);
 }
 async function go(name) {
+  const menu = page.getByRole("button", { name: "Menú", exact: true });
+  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") await menu.click();
   await page
     .getByRole("navigation")
     .getByRole("button", { name, exact: true })

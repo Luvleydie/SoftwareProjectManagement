@@ -4,7 +4,7 @@ import CaseTasksPanel from "./CaseTasksPanel";
 import ExtractionEditor from "./ExtractionEditor";
 import ExampleDocuments from "./ExampleDocuments";
 import DocumentReviewHistory from "./DocumentReviewHistory";
-import DocumentReviewBadge from "./DocumentReviewBadge";
+import DocumentReviewBadge, { PhotoReceipt } from "./DocumentReviewBadge";
 import {
   BookOpen,
   CalendarDays,
@@ -181,6 +181,7 @@ export function DocumentsView({
   const [correcting, setCorrecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [photoUpload, setPhotoUpload] = useState(false);
+  const [recentPhotoId, setRecentPhotoId] = useState("");
   const [examples, setExamples] = useState(false);
   const [uploadCase, setUploadCase] = useState(
     caseFilter || data.cases[0]?.id || "",
@@ -260,19 +261,19 @@ export function DocumentsView({
           <Upload size={25} />
         </span>
         <div>
-          <h2>Tus documentos, reunidos por expediente.</h2>
-          <p>Toma una foto para leer y comparar sus datos, o importa un documento con texto.</p>
+          <h2>Añadir al expediente</h2>
+          <p>Fotografía un documento para comparar sus datos, o sube un archivo con texto.</p>
           <span className="muted small">
             Fotos JPG, PNG y WebP · TXT UTF-8 hasta 1 MB · PDF y DOCX hasta 6 MB
           </span>
-          <p className="small muted">PDF y DOCX se extraen en esta instalación. Si el PDF solo contiene imágenes, toma fotos de sus páginas para la lectura con IA.</p>
+          <p className="small muted">¿El PDF es un escaneo? Fotografía sus páginas para leerlas con IA.</p>
         </div>
         <div className="upload-controls">
           <select
             aria-label="Expediente para el documento"
             value={uploadCase}
             disabled={busy}
-            onChange={(e) => setUploadCase(e.target.value)}
+            onChange={(e) => { setRecentPhotoId(""); setUploadCase(e.target.value); }}
           >
             <option value="">Selecciona expediente</option>
             {data.cases.map((c) => (
@@ -300,7 +301,8 @@ export function DocumentsView({
           onChange={(e) => void upload(e.target.files?.[0])}
         />
       </div>
-      {API_MODE && <div className="example-entry"><span>Prueba la revisión con documentos ficticios.</span><button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button></div>}
+      <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId && doc.case_id === uploadCase) ?? null} onOpen={setOpened} />
+      {API_MODE && <div className="example-entry"><span>Documentos de práctica</span><button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button></div>}
       <VectorIndexPanel caseId={uploadCase} documents={data.documents} disabled={busy} onBusyChange={setBusy} />
       <div className="view-toolbar">
         <SearchField
@@ -370,7 +372,7 @@ export function DocumentsView({
       <Notice>
         Las fotos se comparan con Mi perfil y otros documentos del expediente. Los avisos necesitan revisión: no acreditan autenticidad ni validez legal.
       </Notice>
-      {photoUpload && <PhotoUpload cases={data.cases} initialCase={uploadCase} onClose={() => setPhotoUpload(false)} onSaved={async value => { await onRefresh(); notify(value.scan ? "Foto guardada y leída. Revisa sus observaciones." : "Foto guardada; lectura de IA pendiente. Abre el documento para reintentar."); }} health={health} />}
+      {photoUpload && <PhotoUpload cases={data.cases} initialCase={uploadCase} onClose={() => setPhotoUpload(false)} onSaved={async value => { await onRefresh(); setUploadCase(value.case_id); setRecentPhotoId(value.id); }} health={health} />}
       {examples && <ExampleDocuments health={health} onClose={() => setExamples(false)} onChanged={async caseId => { await onRefresh(); setUploadCase(caseId); setCaseFilter(caseId); }} />}
       {opened && isPhotoDocument(opened) && <DocumentReviewDialog document={opened} onClose={() => setOpened(null)} onSaved={async value => { setOpened(value); await onRefresh(); }} health={health} />}
       {opened && !isPhotoDocument(opened) && (
@@ -441,6 +443,7 @@ export function DocumentsView({
 
 export function DraftsView({
   data,
+  onCreateCase,
   onSave,
   onGenerate,
   onDelete,
@@ -449,6 +452,7 @@ export function DraftsView({
   health,
 }: {
   data: Workspace;
+  onCreateCase: () => void;
   onSave: (d: Draft) => Promise<Draft>;
   onGenerate: (d: DraftInput) => Promise<Draft>;
   onDelete: (d: Draft) => void;
@@ -517,10 +521,8 @@ export function DraftsView({
   }
   return (
     <>
-      <div className="view-toolbar">
-        <p className="muted">
-          Fichas editables con historial de versiones para tu revisión.
-        </p>
+      {data.drafts.length > 0 && <div className="view-toolbar draft-toolbar">
+        <span>{data.drafts.length} {data.drafts.length === 1 ? "borrador guardado" : "borradores guardados"}</span>
         <button
           className="button primary"
           disabled={!data.cases.length}
@@ -528,7 +530,7 @@ export function DraftsView({
         >
           <Plus size={17} /> Nuevo borrador
         </button>
-      </div>
+      </div>}
       {data.drafts.length ? (
         <div className="case-cards">
           {data.drafts.map((d) => (
@@ -564,26 +566,16 @@ export function DraftsView({
           ))}
         </div>
       ) : (
-        <Empty
-          title="De una idea a un primer borrador"
-          description={
-            data.cases.length
-              ? "Organiza las partes, el servicio y las condiciones antes de redactar un acuerdo con un profesional."
-              : "Primero crea un expediente con el contexto de tu consulta."
-          }
-          action={
-            data.cases.length ? (
-              <button
-                className="button primary"
-                onClick={() => { setError(""); setCreate(true); }}
-              >
-                <FilePenLine size={17} /> Preparar borrador
-              </button>
-            ) : undefined
-          }
-        />
+        <section className="draft-jacket" aria-labelledby="first-draft-heading">
+          <div className="draft-paper">
+            <h2 id="first-draft-heading"><span>Tu primer</span> borrador</h2>
+            <p>{data.cases.length ? "Elige un expediente y redacta tu escrito. Cada versión queda guardada." : "Crea un expediente para empezar a redactar y guardar tus versiones."}</p>
+            {data.cases.length ? <button className="button primary" onClick={() => { setError(""); setCreate(true); }}><FilePenLine size={17} /> Nuevo borrador</button>
+              : <button className="button primary" onClick={onCreateCase}><FolderOpen size={17} /> Crear expediente</button>}
+          </div>
+          <div className="draft-keyart" aria-hidden="true"><img src="/series/kim-wexler-s6.jpg" alt="" /></div>
+        </section>
       )}
-      <Notice />
       {create && (
         <Modal
           title="Preparar un borrador"

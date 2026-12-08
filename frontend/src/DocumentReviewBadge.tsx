@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+import { Check, Clock3, PencilLine } from "lucide-react";
 import type { Document, DocumentReviewEntry } from "./types";
 
 export function reviewResult(document: Document, revision?: DocumentReviewEntry) {
@@ -22,7 +24,7 @@ export function reviewResult(document: Document, revision?: DocumentReviewEntry)
     if (complete && readable === true && warnings.every(issue => issue.code.startsWith("SCAN_WARNING_"))) {
       return { label: warnings.length ? "Coinciden los datos leídos" : "Sin diferencias detectadas", tone: "clear" };
     }
-  } else if (readable !== false && review.status === "observed" && warnings.length === 0) {
+  } else if (readable === true && review.status === "observed" && warnings.length === 0) {
     return { label: "Sin diferencias detectadas", tone: "clear" };
   }
   return { label: "Hay observaciones", tone: "warning" };
@@ -31,4 +33,35 @@ export function reviewResult(document: Document, revision?: DocumentReviewEntry)
 export default function DocumentReviewBadge({ document, revision }: { document: Document; revision?: DocumentReviewEntry }) {
   const result = reviewResult(document, revision);
   return <span className={`review-badge ${result.tone}`}>{result.label}</span>;
+}
+
+/** A new review changes the sequence; opening a saved result keeps the mark still. */
+export function ReviewStamp({ document, sequence = 0 }: { document: Document; sequence?: number }) {
+  const { label, tone } = reviewResult(document);
+  const stamp = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!sequence) return;
+    // The action can be at the bottom of a long dialog or inside the camera dialog that just closed.
+    const frame = requestAnimationFrame(() => stamp.current?.scrollIntoView({ block: "nearest", behavior: "instant" }));
+    return () => cancelAnimationFrame(frame);
+  }, [document.id, sequence]);
+  if (tone === "pending") return <DocumentReviewBadge document={document} />;
+  const mark = document.scan_error ? "incomplete" : tone;
+  const Icon = mark === "clear" ? Check : mark === "warning" ? PencilLine : Clock3;
+  return <span ref={stamp} key={sequence} className={`review-stamp stamp-${mark}`} data-fresh={sequence > 0}>
+    <Icon size={20} aria-hidden="true" /><span>{label}</span>
+  </span>;
+}
+
+export function PhotoReceipt({ document, onOpen }: { document: Document | null; onOpen: (document: Document) => void }) {
+  const issue = document && reviewResult(document).tone === "warning"
+    ? document.scan_error || document.review?.issues.find(item => item.severity === "warning")?.message
+    : undefined;
+  return <div aria-live="polite" aria-atomic="true">{document && (
+    <div className="photo-receipt" key={document.id}>
+      <ReviewStamp document={document} sequence={1} />
+      <div className="receipt-document"><strong>{document.name}</strong>{issue && <p>{issue}</p>}</div>
+      <button type="button" className="text-button" onClick={() => onOpen(document)}>Ver revisión</button>
+    </div>
+  )}</div>;
 }

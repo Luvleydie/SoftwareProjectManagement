@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { FileCheck2, FileWarning, FlaskConical, LoaderCircle } from "lucide-react";
+import { FlaskConical, LoaderCircle } from "lucide-react";
 import { api } from "./api";
 import { Modal } from "./components";
 import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import type { Document, ExampleKit, ServiceHealth } from "./types";
 import { DocumentReviewDialog } from "./AccountWorkflows";
 import RequestProgress from "./RequestProgress";
-import { reviewResult } from "./DocumentReviewBadge";
+import { ReviewStamp, reviewResult } from "./DocumentReviewBadge";
 
 const names = { matching: "Datos coincidentes", mismatch: "Datos diferentes", expired: "Vigencia vencida" };
 const comparisonFields = [
@@ -24,6 +24,7 @@ export default function ExampleDocuments({ health, onClose, onChanged }: {
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [sequences, setSequences] = useState<Record<string, number>>({});
   const [opened, setOpened] = useState<Document | null>(null);
   const [stopping, setStopping] = useState(false);
   const stop = useRef(false);
@@ -61,6 +62,7 @@ export default function ExampleDocuments({ health, onClose, onChanged }: {
         setProgress(index + 1);
         const document = await api.reanalyzeDocument(kit.documents[index].id);
         setKit(previous => previous ? { ...previous, documents: previous.documents.map(item => item.id === document.id ? document : item) } : previous);
+        setSequences(previous => ({ ...previous, [document.id]: (previous[document.id] || 0) + 1 }));
         if (document.scan_error) {
           setError("La IA no completó esta lectura. Se conservó el intento en el historial. Abre el documento para reintentar.");
           break;
@@ -87,7 +89,7 @@ export default function ExampleDocuments({ health, onClose, onChanged }: {
         return <article className={`example-document-card ${result.tone}`} key={document.id}>
           <img src={`/api/documents/${document.id}/file`} alt={`Documento ficticio: ${document.example ? names[document.example.scenario] : document.name}`} />
           <div><h3>{document.example ? names[document.example.scenario] : document.name}</h3><p className="small muted">Esperado: {document.example?.expected || "Revisar datos"}</p>
-            <span className={`review-badge ${result.tone}`}>{result.tone === "clear" ? <FileCheck2 size={15} /> : result.tone === "warning" ? <FileWarning size={15} /> : null}{result.label}</span>
+            <div role="status" aria-label={document.name} aria-atomic="true"><ReviewStamp document={document} sequence={sequences[document.id]} /></div>
             {!!differences.length && <table className="example-comparison" aria-label="Diferencias encontradas">
               <thead><tr><th>Campo</th><th>Leído</th><th>Referencia</th></tr></thead>
               <tbody>{differences.map(field => <tr key={field.key}><th scope="row">{field.label}</th><td>{document.scan?.[field.key]}</td><td>{kit.reference_profile[field.key]}</td></tr>)}</tbody>
@@ -98,7 +100,7 @@ export default function ExampleDocuments({ health, onClose, onChanged }: {
         </article>;
       })}</div>
       {providerReady ? <label className="consent-field"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar estas imágenes de práctica a {aiProviderLabel(provider)} para analizarlas.</span></label> : <p className="small muted">Comprueba el proveedor de IA en Configuración para analizar los ejemplos.</p>}
-      {busy && <><RequestProgress key={progress} provider={aiProviderLabel(provider)} label={`Analizando ${progress} de ${kit.documents.length}`} /><button className="text-button" disabled={stopping} onClick={() => { stop.current = true; setStopping(true); }}>Detener después de esta lectura</button>{stopping && <p className="small muted">La lectura actual terminará y se guardará antes de detenerse.</p>}</>}
+      {busy && <div className="practice-progress"><RequestProgress key={progress} provider={aiProviderLabel(provider)} label={`Analizando ${progress} de ${kit.documents.length}`} /><button className="text-button" disabled={stopping} onClick={() => { stop.current = true; setStopping(true); }}>{stopping ? "Deteniendo después de esta lectura…" : "Detener después de esta lectura"}</button></div>}
     </>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="modal-actions"><button type="button" className="button secondary" disabled={loading || busy} onClick={onClose}>Cerrar ejemplos</button>{kit && <button className="button primary" disabled={busy || !consent || !providerReady} onClick={() => void analyze()}>Analizar ejemplos con IA</button>}</div>

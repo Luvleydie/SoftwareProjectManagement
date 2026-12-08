@@ -9,7 +9,7 @@ import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import ExtractionEditor from "./ExtractionEditor";
 import CaseTasksPanel from "./CaseTasksPanel";
 import DocumentReviewHistory from "./DocumentReviewHistory";
-import DocumentReviewBadge from "./DocumentReviewBadge";
+import { PhotoReceipt, ReviewStamp } from "./DocumentReviewBadge";
 
 export const documentKinds: Record<string, string> = { identification: "Identificación", birth_certificate: "Acta de nacimiento", curp: "Constancia CURP", address_proof: "Comprobante de domicilio", receipt: "Recibo o comprobante de compra", contract: "Contrato", other: "Otro documento" };
 export function isPhotoDocument(document: PrivateDocument) { return document.mime_type?.startsWith("image/") === true; }
@@ -47,6 +47,7 @@ export function PhotoUpload({ cases, initialCase = "", initialKind = "identifica
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [preparing, setPreparing] = useState(false);
+  const [savedPhoto, setSavedPhoto] = useState<PrivateDocument | null>(null);
   const [error, setError] = useState("");
   const provider = health?.ai.provider;
   const providerReady = isKnownAI(provider);
@@ -58,12 +59,31 @@ export function PhotoUpload({ cases, initialCase = "", initialKind = "identifica
     catch (e) { setError((e as Error).message); }
     finally { setPreparing(false); }
   }
+  async function showSaved(value: PrivateDocument) {
+    try { await onSaved(value); onClose(); }
+    catch {
+      // The scan already committed. Retrying only reloads the workspace.
+      setSavedPhoto(value);
+      setError("La foto está guardada. Vuelve a cargar la lista para verla en tu expediente.");
+    }
+  }
+  if (savedPhoto) return <Modal title="Foto guardada" onClose={() => { if (!busy) onClose(); }}>
+    <div role="status"><ReviewStamp document={savedPhoto} sequence={1} /></div>
+    <p className="form-intro">{error}</p>
+    <div className="modal-actions">
+      <button className="button secondary" disabled={busy} onClick={onClose}>Cerrar</button>
+      <button className="button primary" disabled={busy} onClick={async () => {
+        setBusy(true);
+        try { await showSaved(savedPhoto); } finally { setBusy(false); }
+      }}>{busy ? "Cargando…" : "Volver a cargar la lista"}</button>
+    </div>
+  </Modal>;
   return <Modal title="Fotografiar y revisar documento" onClose={() => { if (!busy && !preparing) onClose(); }} wide>
     <p className="form-intro">Coloca el documento completo sobre una superficie plana, con buena luz y sin reflejos. La foto se guarda en tu cuenta.</p>
     <form onSubmit={async e => {
       e.preventDefault(); if (!photo || !consent || !caseId || busy || !providerReady) return;
       setBusy(true); setError("");
-      try { const saved = await api.scanDocument({ case_id: caseId, kind, name, image_data: photo, consent }); await onSaved(saved); onClose(); }
+      try { const saved = await api.scanDocument({ case_id: caseId, kind, name, image_data: photo, consent }); await showSaved(saved); }
       catch (e) { setError((e as Error).message); }
       finally { setBusy(false); }
     }}>
@@ -89,6 +109,7 @@ export function PhotoUpload({ cases, initialCase = "", initialKind = "identifica
 
 export function DocumentReviewDialog({ document, onClose, onSaved, health }: { document: PrivateDocument; onClose: () => void; onSaved: (value: PrivateDocument) => Promise<void>; health: ServiceHealth | null }) {
   const [value, setValue] = useState(document);
+  const [sequence, setSequence] = useState(0);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -108,15 +129,19 @@ export function DocumentReviewDialog({ document, onClose, onSaved, health }: { d
   async function action(reanalyze: boolean) {
     if (busy || (reanalyze && (!consent || !providerReady))) return;
     setBusy(true); setError("");
-    try { const next = reanalyze ? await api.reanalyzeDocument(value.id) : await api.checkDocument(value.id); setValue(next); await onSaved(next); }
+    try { const next = reanalyze ? await api.reanalyzeDocument(value.id) : await api.checkDocument(value.id); await acceptReview(next); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  const saveCorrection = async (next: PrivateDocument) => { setValue(next); await onSaved(next); };
+  async function acceptReview(next: PrivateDocument) {
+    setValue(next);
+    setSequence(previous => previous + 1);
+    await onSaved(next);
+  }
   if (!isPhotoDocument(value)) return <Modal title={value.name} onClose={() => { if (!busy) onClose(); }} wide>
     <p className="form-intro">Texto extraído del documento. Comprueba que la extracción esté completa antes de usarlo en una consulta.</p>
     <pre className="document-text">{value.text}</pre>
-    <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={saveCorrection} />
+    <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={acceptReview} />
     <DocumentReviewHistory document={value} />
     <div className="modal-actions"><a className="button secondary" href={`/api/documents/${value.id}/file`} download>Descargar original</a><button className="button primary" disabled={busy} onClick={onClose}>Cerrar</button></div>
   </Modal>;
@@ -125,7 +150,7 @@ export function DocumentReviewDialog({ document, onClose, onSaved, health }: { d
     <div className="review-layout">
       <a className="saved-photo" href={`/api/documents/${value.id}/file`} target="_blank" rel="noreferrer"><img src={`/api/documents/${value.id}/file`} alt={`Foto guardada: ${value.name}`} /><span>Abrir foto guardada <ExternalLink size={14} /></span></a>
       <div>
-        <DocumentReviewBadge document={value} />
+        <div role="status" aria-atomic="true"><ReviewStamp document={value} sequence={sequence} /></div>
         <p className="small muted">{documentKinds[value.kind || "other"]} · {dateLabel(value.created_at, true)}</p>
         {value.scan_error && <p className="form-error" role="alert">Foto guardada. {value.scan_error}</p>}
         {value.scan ? <><p>{value.scan.summary}</p><dl className="extracted-fields">{([['full_name', 'Nombre'], ['curp', 'CURP'], ['birth_date', 'Nacimiento'], ['address', 'Domicilio'], ['expiry_date', 'Vigencia']] as const).map(([key, label]) => <div key={key} className={fieldNeedsReview(key) ? "field-warning" : ""}><dt>{label}{fieldNeedsReview(key) && <span className="field-warning-label"><FileWarning size={13} aria-hidden="true" /> Revisar</span>}</dt><dd>{value.scan?.[key] || "No leído"}</dd></div>)}</dl></> : <p>La foto está guardada; todavía no tiene una lectura de IA.</p>}
@@ -133,7 +158,7 @@ export function DocumentReviewDialog({ document, onClose, onSaved, health }: { d
     </div>
     <ul className="review-issues">{value.review?.issues.map(issue => <li key={issue.code} className={issue.severity}>{issue.severity === "warning" ? <FileWarning size={18} /> : <FileCheck2 size={18} />}<span>{issue.message}</span></li>)}</ul>
     {value.text && <details className="transcription"><summary>Ver transcripción de la foto</summary><pre className="document-text">{value.text}</pre></details>}
-    <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={saveCorrection} />
+    <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={acceptReview} />
     <DocumentReviewHistory document={value} />
     {providerReady ? <label className="consent-field"><input disabled={busy} type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Autorizo volver a enviar esta foto a {aiProviderLabel(provider)} en la nube para intentar una nueva lectura.</span></label> : <p role="status" className="small muted">Comprueba la conexión en Configuración para identificar el proveedor que recibirá la foto.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -152,11 +177,11 @@ export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile,
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState<Case | null>(null);
   const [photoKind, setPhotoKind] = useState<string | null>(null);
+  const [recentPhotoId, setRecentPhotoId] = useState("");
   const [opened, setOpened] = useState<PrivateDocument | null>(null);
   useEffect(() => { let active = true; api.procedures().then(items => { if (active) setCatalog(items); }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
   useEffect(() => { let active = true; setChecklist(null); if (!selected || !API_MODE) return; api.checklist(selected).then(value => { if (active) { setChecklist(value); setError(""); } }).catch(e => { if (active) setError(e.message); }); return () => { active = false; }; }, [selected, data]);
   useEffect(() => { if (selected && !data.cases.some(c => c.id === selected)) setSelected(""); }, [selected, data.cases]);
-  async function savedPhoto(value: PrivateDocument) { await onRefresh(); notify(value.scan ? "Documento leído. Revisa las observaciones." : "Foto guardada; lectura de IA pendiente. Puedes reintentarlo desde el documento."); }
   const currentCase = data.cases.find(c => c.id === selected);
   return <div className="workflow-page">
     <section className="workflow-intro saul-intro">
@@ -172,7 +197,8 @@ export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile,
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="procedure-grid">{catalog.map(procedure => <article className="procedure-card" key={procedure.id}><FileCheck2 size={24} /><h3>{procedure.title}</h3><p>{procedure.description}</p><span className="small muted">{procedure.authority}</span><button className="button primary" disabled={!API_MODE} onClick={() => setCreating({ ...blankCase(), name: procedure.title, matter: "Trámites e identidad", procedure_id: procedure.id, date: new Date().toLocaleDateString("en-CA"), context: "" })}>Preparar este trámite</button></article>)}</div>
     <section className="checklist-panel">
-      <div className="section-heading"><h2>Mis trámites</h2><label className="field">Expediente<select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Selecciona un trámite</option>{data.cases.filter(c => c.procedure_id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
+      <div className="section-heading"><h2>Mis trámites</h2><label className="field">Expediente<select value={selected} onChange={e => { setRecentPhotoId(""); setSelected(e.target.value); }}><option value="">Selecciona un trámite</option>{data.cases.filter(c => c.procedure_id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
+      <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId) ?? null} onOpen={setOpened} />
       {!selected && <Empty title="Comienza con uno de los trámites del catálogo" description="Cada trámite tiene un expediente propio y conserva sus documentos, consultas e historial." />}
       {selected && !checklist && !error && <p role="status">Consultando requisitos…</p>}
       {checklist?.procedure && <>
@@ -190,8 +216,12 @@ export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile,
     </section>
     {selected && API_MODE && <CaseTasksPanel key={selected} caseId={selected} />}
     {creating && <CaseForm initial={creating} onClose={() => setCreating(null)} onSave={async value => { await onSaveCase(value); setSelected(value.id); }} />}
-    {photoKind && <PhotoUpload cases={data.cases} initialCase={selected} initialKind={photoKind} onClose={() => setPhotoKind(null)} onSaved={savedPhoto} health={health} />}
-    {opened && <DocumentReviewDialog document={opened} onClose={() => setOpened(null)} onSaved={savedPhoto} health={health} />}
+    {photoKind && <PhotoUpload cases={data.cases} initialCase={selected} initialKind={photoKind} onClose={() => setPhotoKind(null)} onSaved={async value => {
+      await onRefresh();
+      if (data.cases.some(c => c.id === value.case_id && c.procedure_id)) setSelected(value.case_id);
+      setRecentPhotoId(value.id);
+    }} health={health} />}
+    {opened && <DocumentReviewDialog document={opened} onClose={() => setOpened(null)} onSaved={onRefresh} health={health} />}
   </div>;
 }
 
@@ -203,7 +233,7 @@ export function ProfileView({ onRefresh }: { onRefresh: () => Promise<void> }) {
   const [saved, setSaved] = useState(false);
   useEffect(() => { let active = true; if (!API_MODE) { setLoading(false); return; } api.profile().then(data => { if (active) setValue(data); }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
   if (loading) return <p role="status">Cargando perfil…</p>;
-  return <section className="profile-panel"><h2>Los datos con los que compararemos tus documentos</h2><p>Escribe los datos del titular tal como aparecen en sus documentos. Puedes dejar campos vacíos; la IA no los completará por ti.</p><form onSubmit={async e => { e.preventDefault(); setBusy(true); setError(""); setSaved(false); try { setValue(await api.saveProfile(value)); await onRefresh(); setSaved(true); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}>
+  return <section className="profile-panel"><h2>Datos del titular</h2><p>Usaremos estos datos para comparar tus documentos. Puedes dejar campos vacíos.</p><form onSubmit={async e => { e.preventDefault(); setBusy(true); setError(""); setSaved(false); try { setValue(await api.saveProfile(value)); await onRefresh(); setSaved(true); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}>
     <fieldset disabled={busy || !API_MODE} className="workflow-fieldset"><div className="form-grid">
       <label className="field full">Nombre completo del titular<input autoComplete="name" maxLength={200} value={value.full_name} onChange={e => setValue({ ...value, full_name: e.target.value })} /></label>
       <label className="field">CURP<input maxLength={18} value={value.curp} onChange={e => setValue({ ...value, curp: e.target.value.toUpperCase() })} aria-describedby="curp-help" /><span id="curp-help" className="small muted">18 caracteres. Déjala vacía si aún no la conoces.</span></label>
@@ -231,5 +261,13 @@ export function MexicoSourcesView() {
   const [sources, setSources] = useState<OfficialSource[]>([]);
   const [error, setError] = useState("");
   useEffect(() => { let active = true; api.legalSources().then(data => { if (active) setSources(data); }).catch(e => { if (active) setError(e.message); }); return () => { active = false; }; }, []);
-  return <section className="workflow-page"><div className="workflow-intro"><div><span className="eyebrow">ALCANCE DEL ASISTENTE</span><h2>Un punto de partida para trámites de México</h2><p>El asistente utiliza estos resúmenes acotados y sus enlaces oficiales. No incluye todas las leyes ni sustituye su texto vigente.</p></div></div>{error && <p className="form-error" role="alert">{error}</p>}<div className="source-list">{sources.map(source => <article key={source.id || source.url}><h3>{source.title}</h3><p>{source.summary}</p><a href={source.url} target="_blank" rel="noreferrer">Consultar fuente oficial <ExternalLink size={14} /></a>{source.reviewed_at && <span className="small muted">Revisión: {dateLabel(source.reviewed_at, true)}</span>}</article>)}</div><Notice>Las fotos y los contratos de tu expediente son documentos privados. La aplicación los distingue de las fuentes jurídicas oficiales y no los utiliza para demostrar obligaciones legales.</Notice></section>;
+  return <section className="workflow-page">
+    <p className="sources-intro">Estos artículos sustentan las guías de trámites. Abre el enlace oficial para consultar el texto vigente.</p>
+    {error && <p className="form-error" role="alert">{error}</p>}
+    <div className="source-list">{sources.map(source => <article key={source.id || source.url}>
+      <h2>{source.title}</h2><p>{source.summary}</p>
+      <a href={source.url} target="_blank" rel="noreferrer">Consultar fuente oficial <ExternalLink size={14} /></a>
+      {source.reviewed_at && <span className="small muted">Revisado el {dateLabel(source.reviewed_at, true)}</span>}
+    </article>)}</div>
+  </section>;
 }

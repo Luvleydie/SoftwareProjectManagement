@@ -4,7 +4,7 @@
 
 [Closure report (PDF)](05_Project_Closure/Project_Closure_Report.pdf) · [Editable report (Word)](05_Project_Closure/Project_Closure_Report.docx) · [Cost projection (Excel)](01_Project_Management/Cost_Projection.xlsx) · [Presentation for Canva import (PowerPoint)](05_Project_Closure/Better_Call_Saul_Presentation.pptx)
 
-The Spanish pilot proposal covers pricing, sources and subscription plans. [Editable presentation](05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pptx) · [PDF](05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pdf)
+The Spanish pilot presentation covers document review, pricing, sources and subscription plans. [Editable presentation with speaker notes](05_Project_Closure/Better_Call_Saul_Piloto_A7.pptx) · [PDF](05_Project_Closure/Better_Call_Saul_Piloto_A7.pdf)
 
 | Folder | Contents |
 |---|---|

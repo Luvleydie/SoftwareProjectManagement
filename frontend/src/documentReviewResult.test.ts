@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { reviewResult } from "./DocumentReviewBadge";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { PhotoReceipt, ReviewStamp, reviewResult } from "./DocumentReviewBadge";
 import type { Document, DocumentReviewEntry } from "./types";
 
 const photo: Document = {
@@ -37,5 +39,22 @@ describe("Resultado visible de la revisión", () => {
     };
     expect(reviewResult(photo, previous).tone).toBe("warning");
     expect(reviewResult(photo).tone).toBe("clear");
+    const legacy = { ...previous, readable: undefined, review: { ...photo.review!, status: "observed" as const, issues: [] } };
+    expect(reviewResult({ ...photo, example: undefined }, legacy).tone).toBe("warning");
+  });
+
+  it("muestra una lectura interrumpida sin marcar como incorrecta la foto de una lectura anterior", () => {
+    const document = { ...photo, scan_error: "La lectura se interrumpió." };
+    const markup = renderToStaticMarkup(createElement(PhotoReceipt, { document, onOpen: () => {} }));
+    expect(markup).toContain("stamp-incomplete");
+    expect(markup).toContain(document.scan_error);
+    expect(markup).not.toMatch(/stamp-clear|stamp-warning/);
+  });
+
+  it("reserva el sello para fotos revisadas y lo mantiene quieto al abrir una guardada", () => {
+    const render = (document: Document) => renderToStaticMarkup(createElement(ReviewStamp, { document }));
+    expect(render({ ...photo, scan: undefined })).not.toContain("review-stamp");
+    expect(render({ ...photo, mime_type: "text/plain" })).not.toContain("review-stamp");
+    expect(render(photo)).toContain('data-fresh="false"');
   });
 });

@@ -60,6 +60,8 @@ async function check(name, action) {
 }
 
 async function go(name) {
+  const menu = page.getByRole('button', { name: 'Menú', exact: true });
+  if (await menu.isVisible() && await menu.getAttribute('aria-expanded') === 'false') await menu.click();
   await page.locator('.sidebar').getByRole('button', { name, exact: true }).click();
   await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
 }
@@ -150,6 +152,20 @@ try {
     await page.getByRole('heading', { name: 'Chat', exact: true, level: 1 }).waitFor();
   });
 
+  await check('Borradores permite crear el primer expediente desde la portada', async () => {
+    await go('Borradores');
+    await verifySeriesImage('.draft-keyart img');
+    await page.evaluate(() => document.fonts.ready);
+    await screenshot('mvp-draft-cover.png', false);
+    await page.setViewportSize({ width: 375, height: 812 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await screenshot('mvp-draft-cover-mobile.png');
+    await page.getByRole('button', { name: 'Crear expediente', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Nuevo expediente' });
+    await form.getByLabel('Nombre del expediente', { exact: true }).waitFor();
+    await form.getByRole('button', { name: 'Cerrar ventana' }).click();
+    await page.setViewportSize({ width: 1440, height: 1080 });
+  });
   await check('Guardar perfil con datos del titular', async () => { await saveProfile(); await screenshot('mvp-profile.png'); });
   await check('Crear trámite CURP y mostrar requisitos', async () => {
     await go('Trámites');
@@ -190,7 +206,7 @@ try {
     await fixture.close();
     const row = page.locator('.checklist-item').filter({ has: page.getByRole('heading', { name: /Identificación oficial vigente/ }) });
     await row.getByRole('button', { name: 'Añadir foto', exact: true }).click();
-    const dialog = page.getByRole('dialog');
+    const dialog = page.getByRole('dialog', { name: 'Fotografiar y revisar documento', exact: true });
     const camera = dialog.getByLabel('Tomar foto del documento', { exact: true });
     assert.equal(await camera.getAttribute('capture'), 'environment');
     await camera.setInputFiles({ name: 'identificacion-prueba.png', mimeType: 'image/png', buffer: syntheticPhoto });
@@ -198,6 +214,11 @@ try {
     await dialog.screenshot({ path: path.join(out, 'mvp-photo-upload.png') });
     assert.equal(await dialog.getByRole('button', { name: 'Guardar y analizar foto' }).isEnabled(), false);
     await dialog.getByRole('checkbox').check();
+    // The scan succeeds, but the next workspace response is incomplete.
+    await page.route('**/api/workspace', route => route.fulfill({ status: 200, contentType: 'application/json', body: '' }), { times: 1 });
+    let scanRequests = 0;
+    const countScans = request => { if (request.url().endsWith('/api/documents/scan')) scanRequests++; };
+    page.on('request', countScans);
     const response = page.waitForResponse(r => r.url().endsWith('/api/documents/scan') && r.request().method() === 'POST');
     await dialog.getByRole('button', { name: 'Guardar y analizar foto', exact: true }).click();
     const saved = await response;
@@ -206,6 +227,13 @@ try {
     assert.equal(document.generation.provider, 'test-fixture');
     assert.equal(document.review.status, 'observed');
     await dialog.waitFor({ state: 'hidden' });
+    const recovery = page.getByRole('dialog', { name: 'Foto guardada', exact: true });
+    await recovery.locator('.stamp-clear').waitFor();
+    await recovery.getByRole('button', { name: 'Volver a cargar la lista' }).click();
+    await recovery.waitFor({ state: 'hidden' });
+    page.off('request', countScans);
+    assert.equal(scanRequests, 1, 'Recargar la lista volvió a enviar la imagen a la IA.');
+    await page.locator('.photo-receipt .stamp-clear[data-fresh="true"]').waitFor();
     await row.getByText('Sin diferencias detectadas', { exact: true }).waitFor();
     await row.getByRole('button', { name: 'identificacion-prueba.png', exact: true }).click();
     await page.getByText('Lectura simulada exclusivamente para pruebas de interfaz.', { exact: true }).waitFor();
@@ -431,6 +459,15 @@ try {
     await matching.getByText(matchLabel, { exact: true }).waitFor();
     await mismatch.getByText('Hay observaciones', { exact: true }).waitFor();
     await expired.getByText('Hay observaciones', { exact: true }).waitFor();
+    const impression = matching.locator('.review-stamp');
+    const pencil = mismatch.locator('.review-stamp');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.equal(await impression.evaluate(el => getComputedStyle(el).animationName), 'ink-impression');
+    assert.equal(await pencil.evaluate(el => getComputedStyle(el, '::after').animationName), 'pencil-line');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await impression.evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.equal(await pencil.evaluate(el => getComputedStyle(el, '::after').animationName), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     const comparison = mismatch.getByRole('table', { name: 'Diferencias encontradas' });
     await comparison.getByRole('cell', { name: 'Beatriz Torres Pérez' }).waitFor();
     await comparison.getByRole('cell', { name: 'Ana López García' }).waitFor();
@@ -451,6 +488,7 @@ try {
     assert.ok(examples.every(document => !document.review.issues.some(issue => issue.code.startsWith('CROSS_'))), 'Independent practice scenarios contaminated one another');
     await matching.getByRole('button', { name: 'Revisar documento', exact: true }).click();
     const matchDialog = page.getByRole('dialog', { name: byScenario.matching.name, exact: true });
+    await matchDialog.locator('.stamp-clear[data-fresh="false"]').waitFor();
     await matchDialog.getByText(matchLabel, { exact: true }).waitFor();
     await matchDialog.getByText('La tarjeta indica que es ficticia.', { exact: true }).waitFor();
     await matchDialog.locator('summary').filter({ hasText: 'Historial de revisiones' }).click();
@@ -469,6 +507,7 @@ try {
     const compared = page.waitForResponse(response => response.url().endsWith(`/api/documents/${byScenario.mismatch.id}/check`) && response.request().method() === 'POST');
     await reviewDialog.getByRole('button', { name: 'Comparar con titular de ejemplo', exact: true }).click();
     assert.equal((await compared).status(), 200);
+    await reviewDialog.locator('.stamp-warning[data-fresh="true"]').waitFor();
     await reviewDialog.locator('.review-history-list li').filter({ hasText: 'Comparación de datos' }).waitFor();
     reviews = await (await page.request.get(reviewPath)).json();
     assert.equal(reviews.length, 2);

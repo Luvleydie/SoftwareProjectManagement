@@ -6,15 +6,17 @@ Better Call Saul te ayuda a preparar una corrección de CURP, solicitar una copi
 
 Cada cuenta conserva sus documentos, consultas e historial en MySQL de XAMPP. La aplicación usa React, FastAPI y un proveedor de IA en la nube.
 
-La entrega A7 incluye la presentación editable, el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación para Canva o PowerPoint](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
+La entrega A7 incluye el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación original de cierre](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
 
-La propuesta comercial en español explica el modelo de IA, la búsqueda con citas y el costo de desarrollar, desplegar y operar un piloto de tres meses en México. Incluye los precios por plan, el punto de equilibrio y las fuentes del presupuesto. [Presentación editable](Software_Project/05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pdf)
+La presentación del piloto explica la IA, la búsqueda con citas, los costos, los planes y el punto de equilibrio. Las notas del expositor conservan las fuentes y los supuestos de cálculo. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_Piloto_A7.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_Piloto_A7.pdf)
 
 ## Probar los documentos de ejemplo
 
 1. Inicia sesión y abre **Documentos → Probar con ejemplos**. Aparecerán tres imágenes ficticias y su titular de referencia.
 2. Autoriza el envío al proveedor indicado y pulsa **Analizar ejemplos con IA**. La primera imagen tiene los datos de referencia, la segunda cambia el nombre y la CURP y la tercera tiene la vigencia vencida.
 3. Selecciona **Revisar documento → Historial de revisiones** para consultar la lectura, sus campos y los avisos. **Historial** muestra también la actividad por expediente. Al volver a abrir la práctica se recuperan los resultados guardados.
+
+El sello verde indica que los datos leídos coinciden. La marca de lápiz roja señala observaciones y el reloj identifica una lectura interrumpida. Si activas «Reducir movimiento» en tu dispositivo, los avisos se muestran fijos.
 
 El servidor de esta instalación usa Gemini Flash Lite y vectores de 768 dimensiones. En las pruebas del 7 y 8 de diciembre, el chat recuperó el folio correcto y citó el documento. La primera consulta tomó 2.53 s. La segunda tomó 28.57 s en total e incluyó dos reintentos por interrupciones de Gemini. [Resultados de las pruebas con los documentos de ejemplo](Documentation/VERIFICACION-IMPLEMENTACION.md).
 

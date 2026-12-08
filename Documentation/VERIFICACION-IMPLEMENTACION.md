@@ -1,5 +1,11 @@
 # Verificación de la integración
 
+## Sellos de revisión y navegación móvil, 8 de diciembre de 2026
+
+En una cuenta temporal con MySQL y Gemini 3.5 Flash-Lite se compararon los tres ejemplos. El coincidente conservó una nota sobre la imagen ficticia (2.55 s), el segundo señaló el nombre y la CURP distintos (2.35 s) y el tercero señaló el vencimiento (7.97 s). Cada lectura dejó una revisión. El chat recuperó el folio sintético con una cita privada en 7.74 s y se eliminó la cuenta al terminar.
+
+En el navegador se comprobó el sello al recibir una comparación, la marca roja en los campos distintos y la versión estática al abrir un resultado guardado o activar movimiento reducido. Se simuló además una lista que fallaba al recargarse después de guardar una foto. El segundo intento recuperó la lista con una sola llamada al escáner. Pasaron 132 pruebas del backend, 20 de la interfaz, 19 recorridos de navegador con un proveedor de prueba y 11 contra MySQL.
+
 ## Revisión del iniciador y del piloto comercial, 8 de diciembre de 2026
 
 Con el puerto 5173 ocupado por otra aplicación, se inició Better Call Saul en 5174 y su API en 8001. MySQL de XAMPP siguió en 3306. Se comprobó que una segunda ejecución reutiliza los procesos, que se pueden detener y volver a iniciar desde esta carpeta y que el navegador llega a la base a través de la web. Un error de conexión al servidor tiene un mensaje propio en el formulario de acceso.
