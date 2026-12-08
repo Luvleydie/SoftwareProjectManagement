@@ -15,7 +15,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'Documentation' / 'manual-assets'
-OUT = ROOT / 'output' / 'docx' / 'Manual-de-usuario-juridIA.docx'
+OUT = ROOT / 'output' / 'docx' / 'Manual-de-usuario-Better-Call-Saul.docx'
 doc = Document()
 section = doc.sections[0]
 section.page_width, section.page_height = Inches(8.5), Inches(11)
@@ -45,21 +45,21 @@ doc.styles['Caption'].font.bold = False
 doc.styles['Caption'].font.color.rgb = RGBColor.from_string('555555')
 doc.styles['Caption'].paragraph_format.space_after = Pt(12)
 header = section.header.paragraphs[0]
-header.text = 'juridIA   /   Manual de usuario'
+header.text = 'Better Call Saul   /   Manual de usuario'
 header.runs[0].font.size = Pt(9)
 footer = section.footer.paragraphs[0]
 footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
-footer.add_run('Edición del 2 de diciembre de 2026    ·    ')
+footer.add_run('Edición del 7 de diciembre de 2026    ·    ')
 for field in ('PAGE', 'NUMPAGES'):
     if field == 'NUMPAGES':
         footer.add_run(' / ')
     node = OxmlElement('w:fldSimple'); node.set(qn('w:instr'), field); footer._p.append(node)
 for run in footer.runs:
     run.font.size = Pt(8)
-doc.core_properties.title = 'Manual de usuario de juridIA'
+doc.core_properties.title = 'Manual de usuario de Better Call Saul'
 doc.core_properties.subject = 'Uso de cuentas, trámites, documentos y asistencia con IA'
-doc.core_properties.author = 'Proyecto juridIA'
-doc.core_properties.keywords = 'manual, juridIA, México, documentos, Gemini, OpenAI'
+doc.core_properties.author = 'Proyecto Better Call Saul'
+doc.core_properties.keywords = 'manual, Better Call Saul, México, documentos, Gemini, OpenAI'
 
 
 def p(text, style=None):
@@ -145,10 +145,10 @@ def table(headers, rows, widths):
     p('').paragraph_format.space_after = Pt(1)
 
 
-p('Manual de usuario de juridIA', 'Title')
+p('Manual de usuario de Better Call Saul', 'Title')
 p('Trámites y documentos con asistencia de IA', 'Subtitle')
-p('Guía de la aplicación local para México\nEdición del 2 de diciembre de 2026')
-picture('mvp-login.png', 'Pantalla de acceso con el diseño inspirado en Better Call Saul.', max_height=3.8)
+p('Guía de la aplicación local para México\nEdición del 7 de diciembre de 2026')
+picture('mvp-login.png', 'Acceso con correo electrónico y contraseña.', max_height=3.8)
 heading('Qué aprenderás')
 p('Esta guía te acompaña desde la creación de tu cuenta hasta la preparación de un expediente, la lectura de fotos y la consulta de documentos con IA. Está dirigida a las personas que usarán la aplicación, sin necesidad de conocimientos de programación.')
 p('El catálogo inicial cubre preparación de correcciones de CURP, copias de actas de nacimiento y quejas de consumo. La aplicación organiza información; no presenta solicitudes ante las autoridades ni acredita la autenticidad de tus documentos.')

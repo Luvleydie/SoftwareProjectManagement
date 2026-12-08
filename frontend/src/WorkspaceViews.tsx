@@ -15,8 +15,6 @@ import {
   FolderOpen,
   MapPin,
   Plus,
-  Search,
-  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -765,64 +763,7 @@ export function DraftsView({
   );
 }
 
-export function SourcesView() {
-  return (
-    <>
-      <section className="sources-intro">
-        <span className="large-icon">
-          <LibraryIcon />
-        </span>
-        <div className="eyebrow">EVIDENCIA ANTES QUE CONCLUSIONES</div>
-        <h2>
-          Una respuesta necesita
-          <br />
-          fuentes que puedas comprobar.
-        </h2>
-        <p>
-          {API_MODE
-            ? "La IA local puede ayudarte a revisar documentos y preparar borradores. El corpus jurídico aún no está conectado: las obligaciones y la vigencia de las normas requieren verificación profesional."
-            : "Esta demostración organiza documentos y muestra fragmentos. La versión local permite conectar un modelo de IA; el corpus jurídico sigue pendiente de validación."}
-        </p>
-        <span className="status amber">Corpus pendiente de validación</span>
-      </section>
-      <div className="info-grid">
-        <article>
-          <ShieldCheck size={23} />
-          <h3>Fuentes jurídicas verificadas</h3>
-          <p>
-            Deberán incluir jurisdicción, versión, vigencia y el pasaje que
-            respalda cada respuesta.
-          </p>
-          <span className="small muted">0 fuentes activas</span>
-        </article>
-        <article>
-          <FileText size={23} />
-          <h3>Documentos privados</h3>
-          <p>
-            Tus contratos aportan contexto. Sus cláusulas no se convierten en
-            leyes al incorporarlas al expediente.
-          </p>
-          <span className="small muted">
-            Referencias identificadas por separado
-          </span>
-        </article>
-        <article>
-          <Search size={23} />
-          <h3>Límites visibles</h3>
-          <p>
-            Cuando no hay evidencia suficiente, juridIA lo indica. Una búsqueda
-            sin resultados no confirma que no exista una obligación.
-          </p>
-          <span className="small muted">Revisión profesional requerida</span>
-        </article>
-      </div>
-      <Notice />
-    </>
-  );
-}
-function LibraryIcon() {
-  return <BookOpen size={32} />;
-}
+export { MexicoSourcesView as SourcesView } from "./AccountWorkflows";
 
 export function SettingsView({
   demo,
@@ -902,7 +843,7 @@ export function SettingsView({
       {!demo && <ServiceStatus health={health} error={healthError} loading={healthLoading} onRefresh={onRefreshHealth} />}
       <section className="settings-section manual-download">
         <div><h2>Manual de usuario</h2><p>Pasos y capturas para usar tu expediente.</p></div>
-        <div className="manual-links"><a className="button primary" href="/manual/Manual-de-usuario-juridIA.pdf" target="_blank" rel="noreferrer"><BookOpen size={17} /> Abrir manual</a><a className="button secondary" href="/manual/Manual-de-usuario-juridIA.docx" download><Download size={17} /> Word</a></div>
+        <div className="manual-links"><a className="button primary" href="/manual/Manual-de-usuario-Better-Call-Saul.pdf" target="_blank" rel="noreferrer"><BookOpen size={17} /> Abrir manual</a><a className="button secondary" href="/manual/Manual-de-usuario-Better-Call-Saul.docx" download><Download size={17} /> Word</a></div>
       </section>
       <details className="settings-section">
         <summary>Funciones y límites</summary>
@@ -933,6 +874,11 @@ export function SettingsView({
           información confidencial en producción. El diseño completo sigue en
           los documentos del proyecto.
         </p>
+      </details>
+      <details className="settings-section">
+        <summary>Créditos de las imágenes</summary>
+        <p>Fotografías de la serie por <a href="https://www.rasmussenproductions.com/better-call-saul" target="_blank" rel="noreferrer">Matthias Clamer</a> y <a href="https://www.rasmussenproductions.com/better-call-saul-s5" target="_blank" rel="noreferrer">James Minchin</a> para AMC.</p>
+        <p><a href="https://www.sonypictures.com/tv/bettercallsaul" target="_blank" rel="noreferrer">Imagen de la sexta temporada de Sony Pictures</a> · <a href="https://en.wikipedia.org/wiki/File:Better_Call_Saul_logo.svg" target="_blank" rel="noreferrer">Ficha del logotipo</a></p>
       </details>
       <Notice />
     </div>

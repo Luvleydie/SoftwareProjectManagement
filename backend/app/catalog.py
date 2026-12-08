@@ -67,7 +67,7 @@ PROCEDURES = [
         'scope': 'México. Copia de un nacimiento ya registrado. No cubre registro por primera vez, rectificación judicial ni actas que no aparecen en el sistema.',
         'requirements': [
             {'id': 'curp-apoyo', 'label': 'CURP o datos personales', 'description': 'Para la búsqueda basta la CURP o los datos del acta. Subir una foto aquí es opcional y solo ayuda a comparar.', 'required': False, 'accepted_kinds': ['curp', 'birth_certificate']},
-            {'id': 'pago', 'label': 'Comprobante del pago, si ya lo hiciste', 'description': 'Guárdalo como respaldo. El importe y medio de pago se confirman en el portal oficial; no se paga dentro de juridIA.', 'required': False, 'accepted_kinds': ['receipt']},
+            {'id': 'pago', 'label': 'Comprobante del pago, si ya lo hiciste', 'description': 'Guárdalo como respaldo. Confirma el importe y el medio de pago en el portal oficial de la autoridad.', 'required': False, 'accepted_kinds': ['receipt']},
         ],
         'steps': [
             'Ten a mano la CURP o el nombre completo, fecha y lugar de nacimiento de la persona registrada.',

@@ -1,5 +1,19 @@
 # Verificación de la integración
 
+## Better Call Saul, 7 de diciembre de 2026
+
+La prueba de la instalación local usó una cuenta temporal, MySQL de XAMPP y Gemini 3.5 Flash Lite. Se abrieron de nuevo el historial y los resultados de las tres imágenes ficticias.
+
+| Imagen | Resultado guardado | Tiempo observado |
+| --- | --- | ---: |
+| Titular de referencia | Coincidieron los datos leídos. Gemini agregó una observación sobre la imagen. | 2.14 s |
+| Otra persona | Se señalaron el nombre y la CURP distintos. El historial conservó también el intento que falló durante una interrupción del proveedor. | 6.99 s con un reintento |
+| Vigencia vencida | Se señaló la fecha vencida. | 2.83 s |
+
+El chat recuperó el folio solicitado de un documento de prueba mediante búsqueda vectorial de 768 dimensiones. Respondió en 2.53 s e incluyó una cita del documento. La cuenta y sus datos de prueba se eliminaron al terminar.
+
+El recorrido de navegador también comprobó que el logotipo y las imágenes cargan, que los enlaces del manual entregan archivos PDF y Word, y que el chat conserva la pregunta cuando el proveedor devuelve un error temporal.
+
 ## Comprobación del 2 de diciembre de 2026
 
 La revisión partió de `main` en `46e6d45`. Con Gemini y MySQL en ejecución, cada imagen produjo una revisión guardada. Se usaron datos ficticios y se eliminó la cuenta temporal al terminar.

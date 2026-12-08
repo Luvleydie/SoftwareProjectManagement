@@ -1,4 +1,4 @@
-# Matriz de trazabilidad inicial — juridIA
+# Matriz de trazabilidad inicial — Better Call Saul
 
 Fecha: generado al iniciar ejecución del plan.  
 Fuente de requisitos: SRS `docs/fuentes/02-requisitos-proyecto.txt`.  

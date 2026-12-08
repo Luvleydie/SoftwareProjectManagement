@@ -12,7 +12,7 @@ title D02 · Casos de uso y límites de acceso
 actor "Usuario" as U
 actor "Administrador" as A
 actor "Servicio de correo" as MAIL
-rectangle "juridIA · apoyo jurídico preliminar" {
+rectangle "Better Call Saul · apoyo jurídico preliminar" {
   usecase "Registrarse, iniciar / cerrar sesión\ny recuperar acceso\nFR-01" as AUTH
   usecase "Validar segundo factor\nNFR-06" as MFA
   usecase "Organizar expediente e historial\ny definir jurisdicción / fecha\nFR-04, FR-16" as CASE

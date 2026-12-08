@@ -80,7 +80,7 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title='juridIA API', version='0.5.0', lifespan=lifespan)
+app = FastAPI(title='Better Call Saul API', version='0.5.0', lifespan=lifespan)
 app.include_router(sources_router)
 app.include_router(pipeline_router)
 attempts: dict[str, deque] = defaultdict(deque)

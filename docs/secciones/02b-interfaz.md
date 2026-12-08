@@ -7,7 +7,7 @@ Los siguientes mockups visuales estáticos y bocetos textuales definen contenido
 ![UI01. Acceso, recuperación de cuenta y segundo factor administrativo.](../interfaces/UI01-acceso.svg)
 
 ```text
-juridIA | Apoyo jurídico preliminar para eventos
+Better Call Saul | Apoyo jurídico preliminar para eventos
 Correo       [____________________________]
 Contraseña   [____________________________]
 [ Entrar ]   Crear cuenta   Recuperar acceso

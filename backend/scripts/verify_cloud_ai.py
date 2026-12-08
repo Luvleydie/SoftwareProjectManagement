@@ -101,7 +101,7 @@ def main():
         parser.error('Choose at most one of --skip-chat and --skip-scan.')
 
     # Establish isolated configuration before importing anything from the app.
-    workdir = Path(tempfile.mkdtemp(prefix='juridia-live-ai-')).resolve()
+    workdir = Path(tempfile.mkdtemp(prefix='better-call-saul-live-ai-')).resolve()
     database = workdir / 'verification.db'
     os.environ['JURIDIA_DATABASE_URL'] = 'sqlite:///' + database.as_posix()
     os.environ['JURIDIA_AI_PROVIDER'] = args.provider

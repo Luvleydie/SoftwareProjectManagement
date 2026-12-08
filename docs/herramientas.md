@@ -1,4 +1,4 @@
-# Guía de herramientas — juridIA
+# Guía de herramientas — Better Call Saul
 
 Fuente de verdad para tecnologías y su estado en el proyecto.  
 Última actualización: octubre de 2026.  

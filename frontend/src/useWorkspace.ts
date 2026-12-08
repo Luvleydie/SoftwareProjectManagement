@@ -91,13 +91,16 @@ export function useWorkspace() {
       setQuestion(""); setLoadError("");
     };
     window.addEventListener("hashchange", onHash);
-    window.addEventListener("juridia:session-expired", onExpired);
+    window.addEventListener("better-call-saul:session-expired", onExpired);
     return () => {
       window.removeEventListener("hashchange", onHash);
-      window.removeEventListener("juridia:session-expired", onExpired);
+      window.removeEventListener("better-call-saul:session-expired", onExpired);
     };
   }, []);
-  useEffect(() => { document.title = `${({ inicio: "Chat", tramites: "Trámites", perfil: "Mi perfil", historial: "Historial", consultas: "Chat", expedientes: "Expedientes", documentos: "Documentos", borradores: "Borradores", fuentes: "Fuentes jurídicas", ajustes: "Configuración" })[view]} · juridIA`; }, [view]);
+  useEffect(() => {
+    const heading = { inicio: "Chat", tramites: "Trámites", perfil: "Mi perfil", historial: "Historial", consultas: "Chat", expedientes: "Expedientes", documentos: "Documentos", borradores: "Borradores", fuentes: "Fuentes jurídicas", ajustes: "Configuración" }[view];
+    document.title = user ? `${heading} · Better Call Saul` : "Better Call Saul";
+  }, [view, user]);
   useEffect(() => {
     if (!API_MODE) return;
     void refreshHealth();
@@ -170,7 +173,7 @@ export function useWorkspace() {
   }
   async function exportWorkspace() {
     const exported = API_MODE ? await api.exportWorkspace() : { ...data, draft_versions: Object.values(demoVersions.current).flat().filter((d) => data.drafts.some((current) => current.id === d.id)) };
-    downloadText("juridia-mis-datos.json", JSON.stringify({ ...exported, disclaimer: DISCLAIMER }, null, 2), "application/json");
+    downloadText("better-call-saul-mis-datos.json", JSON.stringify({ ...exported, disclaimer: DISCLAIMER }, null, 2), "application/json");
   }
   async function saveDocument(value: Document) {
     const saved = API_MODE ? await api.saveDocument(value) : value;

@@ -4,7 +4,6 @@ import { Eye, EyeOff } from "lucide-react";
 import { api } from "./api";
 import ServiceStatus from "./ServiceStatus";
 import SaulBrand from "./SaulBrand";
-import SaulScene from "./SaulScene";
 
 export default function AuthView({
   onAuthenticated,
@@ -29,9 +28,8 @@ export default function AuthView({
   return (
     <main className="auth-page">
       <div className="auth-story">
+        <img className="auth-photo" src="/series/jimmy-mcgill-s6.jpg" alt="" fetchPriority="high" />
         <a className="brand" href="/"><SaulBrand large /></a>
-        <SaulScene />
-        <p className="auth-inspiration">juridIA · Proyecto académico inspirado en Better Call Saul.<br />Orientación inicial sobre México. Sin afiliación con la serie.</p>
       </div>
       <div className="auth-form">
         <h1>
@@ -39,8 +37,8 @@ export default function AuthView({
         </h1>
         <p>
           {mode === "login"
-            ? "Continúa tus trámites y consultas de México."
-            : "Guarda tus documentos y consultas en tu cuenta."}
+            ? "Accede a tus trámites, documentos y consultas en México."
+            : "Reúne tus documentos y da seguimiento a tus trámites en México."}
         </p>
         <form
           onSubmit={async (e) => {
@@ -129,9 +127,9 @@ export default function AuthView({
             ? "¿Primera vez? Crea una cuenta"
             : "Ya tengo una cuenta"}
         </button>
-        <p className="auth-notice">
-          Conserva tu contraseña. La recuperación de cuenta aún no está disponible.
-        </p>
+        {mode === "register" && (
+          <p className="auth-notice">Guarda tu contraseña. La recuperación de cuenta aún no está disponible.</p>
+        )}
         {(healthError || (health && !health.database.connected)) && <ServiceStatus health={health} error={healthError} loading={healthLoading} onRefresh={onRefreshHealth} />}
       </div>
     </main>

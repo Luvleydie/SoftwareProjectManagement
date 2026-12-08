@@ -1,4 +1,4 @@
-# Estado actual del proyecto juridIA
+# Diagnóstico histórico de Better Call Saul
 
 > Este diagnóstico corresponde al 23 de noviembre de 2026. La versión integrada el 1 de diciembre incorpora los documentos de práctica, sus revisiones, Gemini y búsqueda vectorial sobre MySQL. [Descripción actual](README.md) · [Pruebas y resultados](Documentation/VERIFICACION-IMPLEMENTACION.md).
 
@@ -7,7 +7,7 @@
 
 ## 1. Resumen ejecutivo
 
-juridIA es un **prototipo local funcional** para organizar eventos, guardar expedientes y documentos de texto, consultar esos documentos con búsqueda por palabras clave o con un modelo Ollama local, y preparar borradores editables. Cuenta con una interfaz React/TypeScript, una API FastAPI y persistencia de usuarios y artefactos.
+Better Call Saul es un **prototipo local funcional** para organizar eventos, guardar expedientes y documentos de texto, consultar esos documentos con búsqueda por palabras clave o con un modelo Ollama local, y preparar borradores editables. Cuenta con una interfaz React/TypeScript, una API FastAPI y persistencia de usuarios y artefactos.
 
 El proyecto todavía **no proporciona orientación jurídica basada en un corpus oficial conectado**. El chat envía al modelo pasajes de documentos privados seleccionados; no consulta las fuentes que se pueden administrar en el backend ni usa los vectores del pipeline RAG. Por tanto, tener código de ingesta, modelos de fuentes o embeddings no significa que el chat ya tenga recuperación jurídica.
 

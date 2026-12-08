@@ -4,7 +4,7 @@ import { downloadText, id } from "./domain";
 import { API_MODE } from "./api";
 import { aiProviderLabel, isCloudAI, isKnownAI } from "./aiProvider";
 import RequestProgress from "./RequestProgress";
-import { Scale, Paperclip } from "lucide-react";
+import { Paperclip } from "lucide-react";
 
 type Props = {
   data: Workspace;
@@ -34,12 +34,14 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
   const cloud = isCloudAI(provider);
   const providerReady = isKnownAI(provider);
   useEffect(() => { setConsent(false); }, [provider]);
-  const end = useRef<HTMLDivElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const messages = data.consultations.filter(c => (c.conversation_id || c.id) === conversation).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const threads = Array.from(new Map([...data.consultations].reverse().map(c => [c.conversation_id || c.id, c])).entries()).reverse();
   useEffect(() => { setSelectedCase(""); }, [setSelectedCase]);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages.length, busy]);
+  useEffect(() => {
+    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
+  }, [conversation, messages.length, busy]);
   async function submit() {
     const text = question.trim();
     if (!text || locked || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)) return;
@@ -75,27 +77,40 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
       {!threads.length && <p>Aquí se guardarán tus chats.</p>}
       {threads.map(([threadId, first]) => <button key={threadId} disabled={locked} className={conversation === threadId ? "selected" : ""} aria-current={conversation === threadId ? "true" : undefined} onClick={() => { setConversation(threadId); setCaseId(first.case_id); setDocuments(first.input_document_ids || []); setQuestion(""); setError(""); }}>{first.question}</button>)}
     </aside>
-    <section className="chat-main" aria-label="Chat con juridIA">
+    <section className="chat-main" aria-label="Chat con Better Call Saul">
       <div className="chat-status" role="status">{!API_MODE ? "El chat requiere la aplicación con cuentas e IA." : providerReady && health?.generation_enabled ? `${aiProviderLabel(provider)} · ${health.ai.model}` : "IA no disponible. Comprueba la conexión en Configuración; se admite Gemini u OpenAI."}
         {API_MODE && !health?.generation_enabled && health?.ai.detail && <p>{health.ai.detail}</p>}
       </div>
-      <div className="chat-messages" role="log" aria-label="Mensajes del chat" aria-live="polite">
-        {!messages.length && !busy && <div className="chat-welcome"><div className="saul-business-card" aria-hidden="true"><Scale size={35} strokeWidth={1.3} /><span>SAUL GOODMAN<small>ATTORNEY AT LAW</small></span></div><h2>¿Qué necesitas resolver?</h2><p>Trámites de México y revisión de tus documentos.</p><div className="chat-suggestions">{["¿Cómo corrijo mi CURP?", "Quiero preparar una queja de consumo"].map(prompt => <button className="button secondary" key={prompt} onClick={() => { setQuestion(prompt); input.current?.focus(); }}>{prompt}</button>)}</div></div>}
+      <div className={`chat-messages${messages.length || busy ? "" : " empty-chat"}`} ref={transcript} role="log" aria-label="Mensajes del chat" aria-live="polite">
+        {!messages.length && !busy && (
+          <div className="chat-welcome">
+            <div>
+              <h2>¿Qué necesitas resolver?</h2>
+              <div className="chat-suggestions">
+                {["¿Cómo corrijo mi CURP?", "Quiero preparar una queja de consumo"].map(prompt => (
+                  <button className="button secondary" key={prompt} onClick={() => { setQuestion(prompt); input.current?.focus(); }}>
+                    {prompt}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <img src="/series/saul-goodman.jpg" alt="" />
+          </div>
+        )}
         {messages.map(message => <div key={message.id} className="chat-turn">
           <article className="chat-message user"><strong>Tú</strong><p>{message.question}</p></article>
-          <article className="chat-message assistant"><strong>{message.generation ? "juridIA" : "Búsqueda documental anterior · sin IA"}</strong><p>{message.answer}</p>
+          <article className="chat-message assistant"><strong>{message.generation ? "Better Call Saul" : "Búsqueda documental anterior · sin IA"}</strong><p>{message.answer}</p>
             <details><summary>Fuentes y detalles</summary>
               {message.generation && <p>Modelo: {message.generation.model}{typeof message.generation.duration_ms === "number" && ` · Generación: ${(message.generation.duration_ms / 1000).toFixed(1)} s`}</p>}
               {message.generation?.retrieval?.detail && <p>{message.generation.retrieval.detail}</p>}
               {typeof message.generation?.total_duration_ms === "number" && <p>Consulta completa: {(message.generation.total_duration_ms / 1000).toFixed(1)} s</p>}
               {message.citations.map((citation, i) => <blockquote key={i}><p>{citation.passage}</p><cite>{citation.origin === "official" && citation.url ? <a href={citation.url} target="_blank" rel="noreferrer">{citation.title}</a> : citation.title} · {citation.locator} · {citation.origin === "official" ? "Fuente oficial" : "Documento privado"}</cite></blockquote>)}
               {message.limitations?.map((limit, i) => <p key={i}>{limit}</p>)}
-              <button className="button secondary" onClick={() => downloadText("juridia-chat.txt", `${message.question}\n\n${message.answer}\n\n${message.citations.map(c => `${c.title}: ${c.passage}`).join("\n")}\n\n${message.disclaimer}`)}>Exportar respuesta</button>
+              <button className="button secondary" onClick={() => downloadText("better-call-saul-chat.txt", `${message.question}\n\n${message.answer}\n\n${message.citations.map(c => `${c.title}: ${c.passage}`).join("\n")}\n\n${message.disclaimer}`)}>Exportar respuesta</button>
             </details>
           </article>
         </div>)}
         {busy && <div className="chat-turn"><article className="chat-message user"><strong>Tú</strong><p>{pending}</p></article><RequestProgress provider={aiProviderLabel(provider)} /></div>}
-        <div ref={end} />
       </div>
       <form className="chat-composer" onSubmit={e => { e.preventDefault(); void submit(); }}>
         <details className="chat-context"><summary>Contexto y documentos (opcional)</summary>
@@ -108,11 +123,11 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
           </>}
         </details>
         <label htmlFor="chat-question">Mensaje</label>
-        <textarea ref={input} id="chat-question" value={question} maxLength={4000} disabled={locked} onChange={e => setQuestion(e.target.value)} placeholder="Escribe a juridIA…" rows={3} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} />
+        <textarea ref={input} id="chat-question" value={question} maxLength={4000} disabled={locked} onChange={e => setQuestion(e.target.value)} placeholder="Escribe tu consulta…" rows={3} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); } }} />
         {cloud && <label className="consent-field"><input type="checkbox" checked={consent} disabled={locked} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar a {aiProviderLabel(provider)} mis mensajes, el contexto del expediente, los fragmentos seleccionados y el historial reciente de esta conversación.</span></label>}
         <div className="chat-send"><span>Enter para enviar · Mayús + Enter para nueva línea</span><button className="button primary" disabled={locked || !question.trim() || !API_MODE || !providerReady || !health?.generation_enabled || (cloud && !consent)}>{busy ? "Respondiendo…" : "Enviar"}</button></div>
         {error && <p className="form-error" role="alert">{error} Tu mensaje está listo para reintentar.</p>}
-        <p className="chat-disclaimer">La IA puede equivocarse. Utiliza un catálogo limitado de fuentes mexicanas; comprueba las referencias y consulta a un profesional antes de tomar una decisión.</p>
+        <p className="chat-disclaimer">La IA consulta fuentes mexicanas seleccionadas y puede equivocarse. Verifica las referencias con un profesional.</p>
       </form>
     </section>
   </div>;

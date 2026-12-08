@@ -29,7 +29,7 @@ export function useWebMcp(
     try {
       const registration = context.registerTool(
         {
-          name: "start_juridia_consultation",
+          name: "start_better_call_saul_consultation",
           title: "Preparar una consulta",
           description:
             "Abre el asistente con un expediente existente y una pregunta. No envía la consulta ni genera una respuesta.",

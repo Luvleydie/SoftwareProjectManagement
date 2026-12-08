@@ -8,7 +8,6 @@ import CaseForm from "./CaseForm";
 import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import ExtractionEditor from "./ExtractionEditor";
 import CaseTasksPanel from "./CaseTasksPanel";
-import SaulScene from "./SaulScene";
 import DocumentReviewHistory from "./DocumentReviewHistory";
 import DocumentReviewBadge from "./DocumentReviewBadge";
 
@@ -160,7 +159,14 @@ export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile,
   async function savedPhoto(value: PrivateDocument) { await onRefresh(); notify(value.scan ? "Documento leído. Revisa las observaciones." : "Foto guardada; lectura de IA pendiente. Puedes reintentarlo desde el documento."); }
   const currentCase = data.cases.find(c => c.id === selected);
   return <div className="workflow-page">
-    <section className="workflow-intro saul-intro"><div><h2>Prepara tu trámite</h2><p>Revisa los requisitos y tus documentos.</p><button className="button secondary" onClick={onProfile}>Mi perfil</button></div><SaulScene compact /></section>
+    <section className="workflow-intro saul-intro">
+      <div>
+        <h2>Prepara tu trámite</h2>
+        <p>Elige un trámite para ver qué documentos necesitas.</p>
+        <button className="button secondary" onClick={onProfile}>Mi perfil</button>
+      </div>
+      <img src="/series/jimmy-kim.jpg" alt="" />
+    </section>
     {!API_MODE && <Notice>Esta demostración no guarda fotos ni tramita solicitudes. Abre la aplicación con cuentas para usar estos flujos.</Notice>}
     {loading && <p role="status">Cargando trámites…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}

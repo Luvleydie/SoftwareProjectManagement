@@ -1,4 +1,4 @@
-/* Clear, restrained account workflows extending the existing juridIA interface. */
+/* Shared layout for the account workflows. */
 :root { --ink: #162b3c; --navy: #173e53; --muted: #52616b; --line: #d7dfe4; }
 body { color: var(--ink); font-size: 16px; line-height: 1.5; }
 .main-shell main { max-width: 1240px; margin: 0 auto; padding: 30px 28px; }

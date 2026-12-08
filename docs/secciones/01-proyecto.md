@@ -1,6 +1,6 @@
 # Reporte de diseño de solución de software
 
-**Proyecto:** juridIA, asistente jurídico preliminar para eventos. Nombre oficial del proyecto.
+**Proyecto:** Better Call Saul, asistente jurídico preliminar para eventos. Nombre oficial del proyecto.
 
 **Versión del diseño:** DSD-1.1, integración y revisión de consistencia. **Fecha:** 5 de octubre de 2026. **Estado:** propuesta documental, previa a implementación.
 

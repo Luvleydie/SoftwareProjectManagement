@@ -1,4 +1,4 @@
-"""Genera los siete mockups documentales SVG de juridIA; solo biblioteca estándar.
+"""Genera los siete mockups documentales SVG de Better Call Saul; solo biblioteca estándar.
 
 Uso: python scripts/generar_interfaces.py
 Los archivos se escriben en docs/interfaces, relativo a la raíz del proyecto.
@@ -38,7 +38,7 @@ class Screen:
         self.rect(0, 0, 1200, 74, "white", radius=0)
         self.rect(36, 17, 40, 40, "green", radius=10)
         self.text(56, 45, "B", size=25, color="white", weight=700, anchor="middle")
-        self.text(90, 34, "juridIA", size=17, color="green", weight=700)
+        self.text(90, 34, "Better Call Saul", size=17, color="green", weight=700)
         self.text(90, 55, "Apoyo jurídico preliminar para eventos", size=13, color="muted")
         self.pill(941, 25, 215, "Diseño preliminar · " + ident)
         if active:

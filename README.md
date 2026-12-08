@@ -1,10 +1,12 @@
-# juridIA México · Better Call Saul
+# Better Call Saul
 
-La [entrega académica A7](Software_Project/README.md) reúne el informe de cierre, el presupuesto editable, la presentación y la documentación para recibir el proyecto.
+<img src="frontend/public/series/better-call-saul-logo.svg" alt="Logotipo de Better Call Saul" width="205">
 
-juridIA ayuda a preparar tres trámites mexicanos: corrección de CURP, copia del acta de nacimiento y queja individual ante PROFECO. Cada cuenta guarda sus expedientes, documentos, consultas y revisiones en MySQL de XAMPP. La interfaz utiliza React y la API, FastAPI.
+Better Call Saul te ayuda a preparar una corrección de CURP, solicitar una copia de tu acta de nacimiento o reunir la evidencia para una queja individual ante PROFECO. Puedes fotografiar un documento, revisar qué leyó la IA y comprobar si el nombre, la CURP y la vigencia concuerdan con tu expediente.
 
-Esta versión integra los cambios de ingesta, validación de archivos y recuperación de [e56cedf](https://github.com/Luvleydie/SoftwareProjectManagement/commit/e56cedf). Puedes adjuntar PDF, DOCX o TXT al chat de un expediente, tomar una foto, revisar los campos leídos y contrastarlos con los datos de su titular.
+Cada cuenta conserva sus documentos, consultas e historial en MySQL de XAMPP. La aplicación usa React, FastAPI y un proveedor de IA en la nube.
+
+La entrega A7 incluye la presentación editable, el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación para Canva o PowerPoint](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
 
 ## Probar los documentos de ejemplo
 
@@ -12,9 +14,9 @@ Esta versión integra los cambios de ingesta, validación de archivos y recupera
 2. Autoriza el envío al proveedor indicado y pulsa **Analizar ejemplos con IA**. La primera imagen tiene los datos de referencia, la segunda cambia el nombre y la CURP y la tercera tiene la vigencia vencida.
 3. Selecciona **Revisar documento → Historial de revisiones** para consultar la lectura, sus campos y los avisos. **Historial** muestra también la actividad por expediente. Al volver a abrir la práctica se recuperan los resultados guardados.
 
-El servidor de esta instalación utiliza Gemini Flash Lite y embeddings de 768 dimensiones. El 2 de diciembre Gemini leyó las tres imágenes en 1.97 a 2.39 s por documento. La aplicación señaló los cambios de nombre y CURP y la vigencia vencida. Una consulta con búsqueda vectorial recuperó una cita privada en 2.33 s. [Verificación de la integración](Documentation/VERIFICACION-IMPLEMENTACION.md).
+El servidor de esta instalación usa Gemini Flash Lite y vectores de 768 dimensiones. En la prueba del 7 de diciembre, el sistema señaló el nombre y la CURP diferentes, identificó la vigencia vencida y recuperó un folio con una cita de su documento en 2.53 s. [Resultados e historial de la prueba](Documentation/VERIFICACION-IMPLEMENTACION.md).
 
-El manual ilustrado se abre desde **Configuración → Manual de usuario**. [Descargar PDF](frontend/public/manual/Manual-de-usuario-juridIA.pdf) · [Descargar Word editable](frontend/public/manual/Manual-de-usuario-juridIA.docx).
+El manual ilustrado se abre desde **Configuración → Manual de usuario**. [Descargar PDF](frontend/public/manual/Manual-de-usuario-Better-Call-Saul.pdf) · [Descargar Word editable](frontend/public/manual/Manual-de-usuario-Better-Call-Saul.docx).
 
 ## Iniciar en Windows
 
@@ -65,7 +67,9 @@ JURIDIA_AI_TIMEOUT_SECONDS=30
 JURIDIA_AI_VISION_TIMEOUT_SECONDS=60
 ```
 
-OpenAI también está implementado mediante Responses API con `store=false`. Para utilizarlo configura `JURIDIA_AI_PROVIDER=openai`, `JURIDIA_EMBED_PROVIDER=openai`, `OPENAI_API_KEY`, `JURIDIA_OPENAI_MODEL=gpt-4.1-mini` y `JURIDIA_OPENAI_EMBED_MODEL=text-embedding-3-small`. La clave OpenAI suministrada respondió sin saldo disponible en la última comprobación; la configuración funcional actual utiliza Gemini. La suscripción a ChatGPT/Codex no sustituye una clave API con acceso y saldo.
+OpenAI también está implementado mediante Responses API con `store=false`. Para utilizarlo configura `JURIDIA_AI_PROVIDER=openai`, `JURIDIA_EMBED_PROVIDER=openai`, `OPENAI_API_KEY`, `JURIDIA_OPENAI_MODEL=gpt-4.1-mini` y `JURIDIA_OPENAI_EMBED_MODEL=text-embedding-3-small`.
+
+El prefijo de configuración `JURIDIA_`, el nombre de la base y la cookie de sesión dan continuidad a las instalaciones anteriores. El cambio de marca funciona con los expedientes y las cuentas que ya existen.
 
 Las respuestas estructuradas y las extracciones se validan con Pydantic. Gemini 3.5 Flash Lite usa razonamiento `LOW`, compatible según la [documentación de Google](https://ai.google.dev/gemini-api/docs/thinking). Se limitan historial, evidencia y longitud de salida. Hay cancelación de la solicitud al alcanzar 30 s en generación o 60 s en visión, sin reintentos automáticos. El chat muestra tiempo transcurrido, proveedor, duración final y método de búsqueda. Un fallo individual no bloquea las nuevas solicitudes durante un minuto; puedes reintentar explícitamente. Los saludos evitan búsquedas y contexto documental innecesarios.
 

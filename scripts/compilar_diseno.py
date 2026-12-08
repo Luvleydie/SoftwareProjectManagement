@@ -112,15 +112,15 @@ modal.addEventListener('close', () => opener?.focus());
 """
     output = f'''<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Diseño de solución de juridIA: requisitos, arquitectura, datos, API, interfaces y trazabilidad.">
-<title>juridIA · Diseño de solución DSD-1.1</title><style>{style}</style></head>
+<meta name="description" content="Diseño de solución de Better Call Saul: requisitos, arquitectura, datos, API, interfaces y trazabilidad.">
+<title>Better Call Saul · Diseño de solución DSD-1.1</title><style>{style}</style></head>
 <body><a class="skip" href="#contenido">Saltar al contenido</a><div class="layout">
-<aside class="sidebar"><div class="brand">juridIA</div><div class="edition">Documento de diseño · 1.1</div>
+<aside class="sidebar"><div class="brand">Better Call Saul</div><div class="edition">Documento de diseño · 1.1</div>
 <nav aria-label="Índice del documento"><ol>{nav}</ol></nav>
 <div class="tools"><a href="{uri(DOCS / 'DISENO-SOLUCION.md')}" download="DISENO-SOLUCION.md">Descargar Markdown</a>
 <span class="edition">5 octubre 2026</span></div></aside>
 <main id="contenido"><header class="cover"><div class="eyebrow">Requisitos → Diseño</div>
-<h1>Una base técnica<br>para juridIA.</h1><p class="lead">Asistente jurídico preliminar para la organización de eventos.</p>
+<h1>Una base técnica<br>para Better Call Saul.</h1><p class="lead">Asistente jurídico preliminar para la organización de eventos.</p>
 <p>Arquitectura, interfaces, datos y decisiones para la siguiente fase del proyecto.</p>
 <div class="chips"><span>54 requisitos definidos</span><span>24 criterios de aceptación</span><span>7 pantallas</span><span>Propuesta previa a implementación</span></div></header>
 <article>{body}</article><footer class="endnote">DSD-1.1 · 5 de octubre de 2026. Documento generado desde las secciones editables del proyecto.

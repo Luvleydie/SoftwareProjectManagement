@@ -62,12 +62,12 @@ try {
     $records = @($started | ForEach-Object { [PSCustomObject]@{ id = $_.Id; path = $_.Path; started = $_.StartTime.ToUniversalTime().ToString('o'); started_ticks = $_.StartTime.ToUniversalTime().Ticks.ToString() } })
     ConvertTo-Json -InputObject $records | Set-Content -LiteralPath (Join-Path $logDirectory 'processes.json') -Encoding utf8
     $ready = $true
-    Write-Host 'juridIA listo: http://127.0.0.1:5173/'
+    Write-Host 'Better Call Saul disponible en http://127.0.0.1:5173/'
     if ($SegundoPlano) { Write-Host 'Ejecutándose en segundo plano. Para detenerlo: ./detener.ps1' }
     else { Write-Host 'Ctrl+C para detener los servicios iniciados aquí.'; while (-not $frontend.HasExited) { Start-Sleep -Seconds 1 } }
 } finally {
     foreach ($name in $variables) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }
     if (-not $SegundoPlano -or -not $ready) {
-        foreach ($process in $started) { Stop-juridIAProcessTree $process }
+        foreach ($process in $started) { Stop-ProjectProcessTree $process }
     }
 }

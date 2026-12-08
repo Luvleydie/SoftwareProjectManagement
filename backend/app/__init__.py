@@ -1,1 +1,1 @@
-"""juridIA: primera base del asistente jurídico para eventos."""
+"""Better Call Saul, asistente para preparar trámites y organizar documentos en México."""

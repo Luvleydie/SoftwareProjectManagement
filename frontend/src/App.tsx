@@ -47,7 +47,7 @@ export default function App() {
     data,
     navigate,
   } = w;
-  const initials = w.user?.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "J";
+  const initials = w.user?.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "BC";
   if (w.loading)
     return (
       <div className="loading-screen">
@@ -197,7 +197,7 @@ export default function App() {
           )}
           <footer className="page-footer">
             <span>
-              <Scale size={14} /> juridIA · Proyecto académico inspirado en Better Call Saul.
+              <Scale size={14} /> Better Call Saul · Proyecto académico
             </span>
             <span>Orientación en México · Requiere revisión profesional.</span>
           </footer>

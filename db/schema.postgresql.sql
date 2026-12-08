@@ -1,4 +1,4 @@
--- Esquema PostgreSQL del prototipo actual de juridIA.
+-- Esquema PostgreSQL del prototipo de Better Call Saul.
 -- Las columnas de embedding siguen siendo JSON; pgvector se añadirá cuando
 -- se defina el modelo y la dimensión de embeddings.
 

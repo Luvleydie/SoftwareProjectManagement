@@ -19,6 +19,7 @@ const errors = [];
 let browser;
 let page;
 let importedDocument;
+let simulatingChatOutage = false;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function availablePort() {
@@ -61,11 +62,19 @@ async function go(name) {
   await page.getByRole('heading', { name, exact: true, level: 1 }).waitFor();
 }
 
+async function verifySeriesImage(selector) {
+  const image = page.locator(selector);
+  await image.waitFor({ state: 'visible' });
+  await image.evaluate(element => element.decode());
+}
+
+const screenshotStyle = '.toast { visibility: hidden !important; }';
+
 async function screenshot(filename, fullPage = true) {
   // Full-page captures otherwise include fixed off-screen controls at the old
   // scroll offset, although those controls are not visible to the user.
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: path.join(out, filename), fullPage });
+  await page.screenshot({ path: path.join(out, filename), fullPage, style: screenshotStyle });
 }
 
 async function saveProfile(name = 'Ana López García') {
@@ -98,10 +107,16 @@ try {
   page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
   page.setDefaultTimeout(12000);
   page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error' && !/401|favicon/.test(message.text())) errors.push(message.text()); });
+  page.on('console', message => {
+    const expectedOutage = simulatingChatOutage && message.location().url === webBase + '/api/consultations' && message.text().includes('503');
+    if (message.type() === 'error' && !expectedOutage && !/401|favicon/.test(message.text())) errors.push(message.text());
+  });
 
   await check('Registro real y sesión con persistencia', async () => {
     await page.goto(webBase + '/', { waitUntil: 'networkidle' });
+    assert.equal(await page.title(), 'Better Call Saul');
+    await verifySeriesImage('.auth-story .saul-brand');
+    await verifySeriesImage('.auth-photo');
     await screenshot('mvp-login.png');
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Horizontal overflow on login mobile');
@@ -113,12 +128,14 @@ try {
     await page.getByLabel('Contraseña', { exact: true }).fill('SoloPruebaLocal123!');
     await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
     await page.getByRole('heading', { name: 'Chat', exact: true, level: 1 }).waitFor();
+    await verifySeriesImage('.chat-welcome img');
     await screenshot('mvp-chat-welcome.png');
   });
 
   await check('Guardar perfil con datos del titular', async () => { await saveProfile(); await screenshot('mvp-profile.png'); });
   await check('Crear trámite CURP y mostrar requisitos', async () => {
     await go('Trámites');
+    await verifySeriesImage('.saul-intro img');
     await page.getByRole('button', { name: 'Preparar este trámite', exact: true }).first().click();
     await page.getByLabel('Nombre del expediente', { exact: true }).fill('Corrección CURP · prueba');
     await page.getByLabel('Estado o región', { exact: true }).fill('Durango');
@@ -129,7 +146,7 @@ try {
     await page.getByRole('heading', { name: /Identificación oficial vigente con fotografía/ }).waitFor();
     assert.equal(await page.locator('.checklist-item').count(), 3);
     await page.locator('.procedure-grid').screenshot({ path: path.join(out, 'manual-catalog.png') });
-    await page.locator('.checklist-items').screenshot({ path: path.join(out, 'manual-checklist.png') });
+    await page.locator('.checklist-items').screenshot({ path: path.join(out, 'manual-checklist.png'), style: screenshotStyle });
   });
 
   await check('Pendientes privados con fecha, persistencia y estado', async () => {
@@ -201,7 +218,10 @@ try {
     await page.getByText('Documento guardado.', { exact: true }).waitFor();
     assert.ok(await page.locator('.activity-list li').count() >= 5);
     await screenshot('mvp-history.png');
-    await page.locator('.activity-list').screenshot({ path: path.join(out, 'manual-history.png') });
+    await page.locator('.activity-list').screenshot({
+      path: path.join(out, 'manual-history.png'),
+      style: '.activity-list li:nth-child(n+4) { display: none; }',
+    });
     await go('Fuentes jurídicas');
     await page.getByRole('link', { name: 'Consultar fuente oficial' }).first().waitFor();
     const links = await page.locator('.source-list a').evaluateAll(elements => elements.map(element => element.href));
@@ -261,6 +281,16 @@ try {
     await page.getByLabel('Mensaje', { exact: true }).fill('¿Qué documentos necesito para corregir mi CURP?');
     assert.equal(await page.getByRole('button', { name: 'Enviar', exact: true }).isEnabled(), false);
     await page.getByRole('checkbox', { name: /^Autorizo enviar a OpenAI/ }).check();
+    const message = page.getByLabel('Mensaje', { exact: true });
+    const originalQuestion = await message.inputValue();
+    simulatingChatOutage = true;
+    await page.route('**/api/consultations', route => route.fulfill({
+      status: 503, json: { detail: 'El proveedor está temporalmente fuera de servicio.' },
+    }), { times: 1 });
+    await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+    await page.getByText(/Tu mensaje está listo para reintentar/).waitFor();
+    simulatingChatOutage = false;
+    assert.equal(await message.inputValue(), originalQuestion);
     const response = page.waitForResponse(r => r.url().endsWith('/api/consultations') && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Enviar', exact: true }).click();
     const reply = await response;
@@ -271,7 +301,7 @@ try {
     assert.equal(result.generation.retrieval.method, 'vector');
     await page.getByText(/^Respuesta de prueba automatizada\./).waitFor();
     await screenshot('mvp-chat.png');
-    await page.locator('.chat-main').screenshot({ path: path.join(out, 'manual-chat.png') });
+    await page.locator('.chat-message.assistant').last().screenshot({ path: path.join(out, 'manual-chat.png') });
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByText(/^Respuesta de prueba automatizada\./).waitFor();
   });
@@ -338,6 +368,12 @@ try {
     assert.equal(corrected.original_extraction.text, importedDocument.text);
     assert.equal(workspace.consultations.length, 0);
     await go('Configuración');
+    for (const [label, signature] of [['Abrir manual', '%PDF-'], ['Word', 'PK']]) {
+      const url = await page.getByRole('link', { name: label, exact: true }).getAttribute('href');
+      const file = await page.request.get(new URL(url, webBase).href);
+      assert.equal(file.status(), 200, label);
+      assert.equal((await file.body()).subarray(0, signature.length).toString(), signature, label);
+    }
     await screenshot('mvp-settings.png');
   });
 

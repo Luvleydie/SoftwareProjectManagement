@@ -4,7 +4,7 @@ The first column uses the [current pilot requirements](Updated_SRS.md). Historic
 
 | Pilot / audited reference | Evidence to inspect or repeat | Closure status |
 |---|---|---|
-| P1, P6 / FR-03, FR-04, FR-15, FR-20 | [Catalog and sources](../../backend/app/catalog.py), [guides and manual](../../frontend/public/manual/Manual-de-usuario-juridIA.pdf) | Three guides available. Current authority requirements still need ongoing human review. |
+| P1, P6 / FR-03, FR-04, FR-15, FR-20 | [Catalog and sources](../../backend/app/catalog.py), [guides and manual](../../frontend/public/manual/Manual-de-usuario-Better-Call-Saul.pdf) | Three guides available. Current authority requirements still need ongoing human review. |
 | P2 / FR-01, FR-16, NFR-08 | [API tests](../../backend/tests/test_api.py), [example history checks](../../backend/tests/test_example_documents.py) | Account-scoped case and review history verified. Password recovery remains open under FR-01. |
 | P3 / FR-06 in part, new pilot photo comparison | [Example tests](../../backend/tests/test_example_documents.py), [real photo checks](../../Documentation/VERIFICACION-IMPLEMENTACION.md) | Match, name/CURP discrepancy and expiry work on the fixtures. Automatic scanned-PDF OCR remains open. |
 | P4 / FR-05, FR-15, AI-02 | [Document workflow](../../backend/tests/test_documents_workflow.py), [vector tests](../../backend/tests/test_vector_search.py) | Text files and private cited retrieval verified. Statute-wide retrieval is outside this release. |

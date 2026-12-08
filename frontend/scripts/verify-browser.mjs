@@ -1,12 +1,17 @@
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const apiMode = process.env.JURIDIA_E2E_API === "1";
 const liveAi = apiMode && process.env.JURIDIA_E2E_LIVE_AI === "1";
-const browser = await chromium.launch({ headless: true });
+const edge = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.platform === "win32" && existsSync(edge) ? { executablePath: edge } : {}),
+});
 const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
 const errors = [];
 const results = [];
@@ -29,7 +34,7 @@ try {
   if (apiMode) {
     await check("Registro y acceso con persistencia", async () => {
       await page.getByRole("button", { name: "¿Primera vez? Crea una cuenta" }).click();
-      await page.getByLabel("Nombre", { exact: true }).fill("Prueba de juridIA");
+      await page.getByLabel("Nombre", { exact: true }).fill("Usuario de prueba");
       await page.getByLabel("Correo electrónico").fill(process.env.JURIDIA_E2E_EMAIL);
       await page.getByLabel("Contraseña", { exact: true }).fill(process.env.JURIDIA_E2E_PASSWORD);
       await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
@@ -41,10 +46,10 @@ try {
     await page
       .getByRole("button", { name: "Nuevo expediente", exact: true })
       .click();
-    await page.getByLabel("Nombre del evento").fill("Evento QA");
+    await page.getByLabel("Nombre del expediente").fill("Evento QA");
     await page.getByLabel("Estado o región").fill("Puebla");
     await page.getByLabel("Municipio o localidad").fill("Atlixco");
-    await page.getByLabel("Fecha del evento").fill("2026-12-20");
+    await page.getByLabel("Fecha de referencia").fill("2026-12-20");
     await page.getByRole("button", { name: "Guardar expediente" }).click();
     await go("Expedientes");
     await page.getByLabel("Buscar expedientes…").fill("Evento QA");
@@ -58,7 +63,7 @@ try {
       .getByLabel("Expediente para el documento")
       .selectOption({ label: "Evento QA" });
     await page
-      .getByLabel("Seleccionar documento")
+      .getByLabel("Seleccionar archivo TXT, PDF o DOCX", { exact: true })
       .setInputFiles({
         name: "prueba.txt",
         mimeType: "text/plain",
@@ -79,13 +84,14 @@ try {
     await page.getByText("Contexto y documentos (opcional)", {exact:true}).click();
     await page.getByLabel("Expediente de trabajo").selectOption({label:"Evento QA"});
     await page.getByLabel("prueba.txt").check();
+    await page.getByRole("checkbox", { name: /Autorizo enviar/ }).check();
     await page.getByLabel("Mensaje", {exact:true}).fill("Resume lo que dice el documento sobre cancelación y anticipo.");
     const response = page.waitForResponse(r => r.url().endsWith('/api/consultations') && r.request().method() === 'POST', {timeout:260000});
     await page.getByRole("button", {name:"Enviar", exact:true}).click();
     const result = await response;
     assert.equal(result.status(), 201, await result.text());
     const answer = await result.json();
-    assert.ok(['gemini', 'ollama', 'openai'].includes(answer.generation.provider));
+    assert.ok(['gemini', 'openai'].includes(answer.generation.provider));
     assert.ok(answer.citations.length > 0);
     await page.locator('.chat-message.assistant').waitFor();
     await page.getByText("Fuentes y detalles", {exact:true}).click();
@@ -111,7 +117,7 @@ try {
     assert.ok(content.includes("REVISIÓN PROFESIONAL REQUERIDA"));
     await editor.fill(`${content}\nNota de prueba del usuario.`);
     await page.getByRole("button", { name: "Guardar versión" }).click();
-    await page.getByRole("button", { name: "Abrir editor" }).click();
+    await page.getByText("Versión guardada.", { exact: true }).waitFor();
     assert.ok(
       (await editor.inputValue()).includes("Nota de prueba del usuario."),
     );
@@ -198,7 +204,7 @@ try {
     "La pantalla principal debe pasar las comprobaciones automatizadas de accesibilidad.",
   );
   await page.screenshot({
-    path: new URL("juridia-desktop-verified.png", out).pathname.replace(
+    path: new URL("better-call-saul-desktop-verified.png", out).pathname.replace(
       /^\/([A-Z]:)/,
       "$1",
     ),
@@ -223,7 +229,7 @@ try {
       }));
       assert.ok(dims2.scroll <= dims2.width + 1, JSON.stringify(dims2));
       await page.screenshot({
-        path: new URL(`juridia-mobile-${width}.png`, out).pathname.replace(
+        path: new URL(`better-call-saul-mobile-${width}.png`, out).pathname.replace(
           /^\/([A-Z]:)/,
           "$1",
         ),
@@ -254,11 +260,11 @@ try {
       await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
       const authA11y = await page.evaluate(() => window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } }));
       assert.deepEqual(authA11y.violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })), []);
-      await page.screenshot({ path: new URL("juridia-login.png", out).pathname.replace(/^\/([A-Z]:)/, "$1"), fullPage: true });
+      await page.screenshot({ path: new URL("better-call-saul-login.png", out).pathname.replace(/^\/([A-Z]:)/, "$1"), fullPage: true });
       for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 844 });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-        await page.screenshot({ path: new URL(`juridia-login-${width}.png`, out).pathname.replace(/^\/([A-Z]:)/, "$1"), fullPage: true });
+        await page.screenshot({ path: new URL(`better-call-saul-login-${width}.png`, out).pathname.replace(/^\/([A-Z]:)/, "$1"), fullPage: true });
       }
     });
   }

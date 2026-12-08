@@ -11,7 +11,7 @@ foreach ($entry in $processEntries) {
     $expectedTicks = if ($entry.started_ticks) { [long]$entry.started_ticks } else { ([datetime]$entry.started).ToUniversalTime().Ticks }
     # Avoid stopping an unrelated process if Windows has reused a recorded PID.
     if ($process -and $process.Path -eq $entry.path -and $process.StartTime.ToUniversalTime().Ticks -eq $expectedTicks) {
-        Stop-juridIAProcessTree $process
+        Stop-ProjectProcessTree $process
     }
 }
 Remove-Item -LiteralPath $record

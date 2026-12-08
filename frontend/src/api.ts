@@ -30,13 +30,13 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     },
     });
   } catch {
-    throw new ApiError("No se pudo conectar con juridIA. Comprueba que el servidor esté en ejecución y vuelve a intentar.", 0);
+    throw new ApiError("No se pudo conectar con Better Call Saul. Comprueba que el servidor esté en ejecución y vuelve a intentar.", 0);
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
     if (response.status === 401 && !path.startsWith("/auth/")) {
       csrf = "";
-      window.dispatchEvent(new Event("juridia:session-expired"));
+      window.dispatchEvent(new Event("better-call-saul:session-expired"));
     }
     throw new ApiError(
       typeof body?.detail === "string"

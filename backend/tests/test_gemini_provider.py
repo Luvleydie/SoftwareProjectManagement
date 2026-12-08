@@ -51,7 +51,7 @@ def test_native_json_vision_and_key_only_in_header(monkeypatch):
 
 
 @pytest.mark.parametrize('status,reason,expected', [(401, '', 'rechazó'), (400, 'API_KEY_INVALID', 'rechazó'),
-    (403, '', 'no autorizó'), (404, '', 'modelo'), (429, '', 'cuota'), (503, '', 'no pudo completar')])
+    (403, '', 'no autorizó'), (404, '', 'modelo'), (429, '', 'cuota'), (503, '', 'temporalmente')])
 def test_errors_are_actionable_without_private_provider_body(monkeypatch, status, reason, expected):
     monkeypatch.setattr(ai, '_cloud_post', lambda *a, **k: httpx.Response(status, json={
         'error': {'message': 'private data test-gemini-private-key', 'details': [{'reason': reason}]}}))

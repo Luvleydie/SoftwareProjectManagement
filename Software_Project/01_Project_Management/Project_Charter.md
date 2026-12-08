@@ -1,4 +1,4 @@
-# juridIA México project charter
+# Better Call Saul project charter
 
 **Team Bautista, Universidad Politécnica de Durango, ISW BIS 9B.** Academic sponsor and reviewing committee: the Software Project Management instructor, José Luis Bautista. David Moreno Arroyo owns the handover decision log.
 

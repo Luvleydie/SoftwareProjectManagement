@@ -14,7 +14,7 @@ import httpx
 import anyio
 from pydantic import BaseModel, ValidationError
 
-PROMPT_VERSION = 'juridia-mexico-v2'
+PROMPT_VERSION = 'better-call-saul-mexico-v3'
 OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses'
 GEMINI_MODELS_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 _generation_slot = BoundedSemaphore(2)
@@ -224,6 +224,8 @@ def _gemini_error(response: httpx.Response) -> str:
         return 'El modelo de Gemini no está disponible. Revisa JURIDIA_GEMINI_MODEL y el acceso del proyecto.'
     if response.status_code == 400:
         return 'Gemini no pudo procesar la solicitud. Revisa que el modelo admita imágenes y respuestas estructuradas.'
+    if response.status_code in {502, 503, 504}:
+        return 'Gemini está temporalmente fuera de servicio. Vuelve a enviar la solicitud en unos momentos.'
     return 'Gemini no pudo completar la solicitud. Inténtalo de nuevo más tarde.'
 
 

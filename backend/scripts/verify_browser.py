@@ -7,7 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from app.main import Artifact, DraftVersion, SessionRow, UserRow, SessionLocal
+from app.main import Base, SessionRow, UserRow, SessionLocal
 from sqlalchemy import select, delete
 
 email = f'qa-{uuid4()}@example.com'
@@ -20,8 +20,9 @@ finally:
     with SessionLocal() as db, db.begin():
         user = db.scalar(select(UserRow).where(UserRow.email == email))
         if user:
-            db.execute(delete(DraftVersion).where(DraftVersion.owner_id == user.id))
-            db.execute(delete(Artifact).where(Artifact.owner_id == user.id))
+            for table in reversed(Base.metadata.sorted_tables):
+                if 'owner_id' in table.c:
+                    db.execute(delete(table).where(table.c.owner_id == user.id))
             db.execute(delete(SessionRow).where(SessionRow.user_id == user.id))
             db.delete(user)
 sys.exit(result.returncode)

@@ -7,4 +7,4 @@
 | Understand a result | [Practice results](../../Documentation/manual-assets/practice-results.png) | Match, discrepancies and expiry use distinct labels. |
 | Review a previous result | [Activity history](../../Documentation/manual-assets/manual-history.png) | A saved review remains available on return. |
 
-The [user manual](../../frontend/public/manual/Manual-de-usuario-juridIA.pdf) shows the implemented screens. The A5 [design baseline](Design_Baseline_A5.docx) preserves the earlier interface proposal.
+The [user manual](../../frontend/public/manual/Manual-de-usuario-Better-Call-Saul.pdf) shows the implemented screens. The A5 [design baseline](Design_Baseline_A5.docx) preserves the earlier interface proposal.

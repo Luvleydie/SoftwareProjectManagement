@@ -1,6 +1,6 @@
 # Stakeholder acceptance
 
-**Request dated 3 December 2026.** Team Bautista asks José Luis Bautista, acting as the stakeholder committee, to accept the academic handover for juridIA México. The request covers the three-procedure local pilot, its evidence, the reviewed documentation, cost projection and proposed SLA. Public deployment has a separate approval process.
+**Request dated 3 December 2026.** Team Bautista asks José Luis Bautista, acting as the stakeholder committee, to accept the academic handover for Better Call Saul. The request covers the three-procedure local pilot, its evidence, the reviewed documentation, cost projection and proposed SLA. Public deployment has a separate approval process.
 
 **Status** Awaiting committee decision.
 
