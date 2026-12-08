@@ -16,6 +16,8 @@ const children = [];
 const logs = [];
 const checks = [];
 const errors = [];
+const accountEmail = 'qa-mvp@example.com';
+const accountPassword = 'SoloPruebaLocal123!';
 let browser;
 let page;
 let importedDocument;
@@ -124,12 +126,28 @@ try {
     await page.setViewportSize({ width: 1440, height: 1080 });
     await page.getByRole('button', { name: '¿Primera vez? Crea una cuenta', exact: true }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Ana QA');
-    await page.getByLabel('Correo electrónico', { exact: true }).fill('qa-mvp@example.com');
-    await page.getByLabel('Contraseña', { exact: true }).fill('SoloPruebaLocal123!');
+    await page.getByLabel('Correo electrónico', { exact: true }).fill(accountEmail);
+    await page.getByLabel('Contraseña', { exact: true }).fill(accountPassword);
     await page.getByRole('button', { name: 'Crear cuenta', exact: true }).click();
     await page.getByRole('heading', { name: 'Chat', exact: true, level: 1 }).waitFor();
     await verifySeriesImage('.chat-welcome img');
     await screenshot('mvp-chat-welcome.png');
+  });
+
+  await check('Acceso con las credenciales visibles tras el autocompletado', async () => {
+    await page.getByRole('button', { name: 'Configuración', exact: true }).click();
+    await page.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
+    const email = page.getByLabel('Correo electrónico', { exact: true });
+    const password = page.getByLabel('Contraseña', { exact: true });
+    await email.fill('otra-cuenta@example.com');
+    await password.fill('clave-anterior');
+    // Some password managers replace both native values without sending input events.
+    await email.evaluate((input, saved) => { input.value = saved; }, accountEmail);
+    await password.evaluate((input, saved) => { input.value = saved; }, accountPassword);
+    const login = page.waitForResponse(r => r.url() === webBase + '/api/auth/login' && r.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Entrar a mi espacio', exact: true }).click();
+    assert.equal((await login).status(), 200, 'El formulario debe enviar las credenciales autocompletadas.');
+    await page.getByRole('heading', { name: 'Chat', exact: true, level: 1 }).waitFor();
   });
 
   await check('Guardar perfil con datos del titular', async () => { await saveProfile(); await screenshot('mvp-profile.png'); });

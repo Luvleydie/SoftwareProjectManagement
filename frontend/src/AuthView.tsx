@@ -19,9 +19,6 @@ export default function AuthView({
   onRefreshHealth: () => Promise<void>;
 }) {
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -41,13 +38,19 @@ export default function AuthView({
             : "Reúne tus documentos y da seguimiento a tus trámites en México."}
         </p>
         <form
+          method="post"
           onSubmit={async (e) => {
             e.preventDefault();
+            const fields = new FormData(e.currentTarget);
             setBusy(true);
             setError("");
             try {
               onAuthenticated(
-                await api.authenticate(mode, { name, email, password }),
+                await api.authenticate(mode, {
+                  name: String(fields.get("name") ?? ""),
+                  email: String(fields.get("email") ?? ""),
+                  password: String(fields.get("password") ?? ""),
+                }),
               );
             } catch (e) {
               setError((e as Error).message);
@@ -60,43 +63,40 @@ export default function AuthView({
             <label className="field">
               Nombre
               <input
+                name="name"
                 autoComplete="name"
                 required
                 maxLength={100}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
               />
             </label>
           )}
           <label className="field">
             Correo electrónico
             <input
+              name="email"
               type="email"
               required
-              autoComplete="email"
-              value={email}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               maxLength={254}
-              onChange={(e) => setEmail(e.target.value)}
             />
           </label>
           <label className="field">
             Contraseña
             <span className="password-control">
-            <input
-              type={showPassword ? "text" : "password"}
-              aria-label="Contraseña"
-              required
-              minLength={mode === "register" ? 12 : 1}
-              maxLength={128}
-              autoComplete={
-                mode === "login" ? "current-password" : "new-password"
-              }
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <button type="button" className="icon-button" aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>
-              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
+              <input
+                name="password"
+                type={showPassword ? "text" : "password"}
+                aria-label="Contraseña"
+                required
+                minLength={mode === "register" ? 12 : 1}
+                maxLength={128}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+              />
+              <button type="button" className="icon-button" aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </span>
             {mode === "register" && (
               <span className="small muted">Al menos 12 caracteres.</span>
