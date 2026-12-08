@@ -4,6 +4,8 @@
 
 [Closure report (PDF)](05_Project_Closure/Project_Closure_Report.pdf) · [Editable report (Word)](05_Project_Closure/Project_Closure_Report.docx) · [Cost projection (Excel)](01_Project_Management/Cost_Projection.xlsx) · [Presentation for Canva import (PowerPoint)](05_Project_Closure/Better_Call_Saul_Presentation.pptx)
 
+The Spanish pilot proposal covers pricing, sources and subscription plans. [Editable presentation](05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pptx) · [PDF](05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pdf)
+
 | Folder | Contents |
 |---|---|
 | [01 Project management](01_Project_Management) | [Charter](01_Project_Management/Project_Charter.md), [feasibility](01_Project_Management/Feasibility_Study.md), [scope](01_Project_Management/Scope_and_Objectives.md), [risks](01_Project_Management/Risk_Register.md), [schedule](01_Project_Management/Project_Schedule.md), [resources](01_Project_Management/Resource_Management_Plan.md) and [costs](01_Project_Management/Cost_Projection.xlsx). |

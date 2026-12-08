@@ -8,6 +8,8 @@ Cada cuenta conserva sus documentos, consultas e historial en MySQL de XAMPP. La
 
 La entrega A7 incluye la presentación editable, el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación para Canva o PowerPoint](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
 
+La propuesta comercial en español explica el modelo de IA, la búsqueda con citas y el costo de desarrollar, desplegar y operar un piloto de tres meses en México. Incluye los precios por plan, el punto de equilibrio y las fuentes del presupuesto. [Presentación editable](Software_Project/05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_Propuesta_de_piloto.pdf)
+
 ## Probar los documentos de ejemplo
 
 1. Inicia sesión y abre **Documentos → Probar con ejemplos**. Aparecerán tres imágenes ficticias y su titular de referencia.
@@ -26,7 +28,7 @@ Desde la carpeta del proyecto, con MySQL de XAMPP encendido, ejecuta el iniciado
 .\iniciar.cmd
 ```
 
-Abre **http://127.0.0.1:5173/**. Para detener únicamente los procesos iniciados por la aplicación:
+El iniciador abre la aplicación y muestra su dirección. Si el proyecto ya está corriendo, reutiliza esa instancia. Para detener los procesos de esta carpeta, ejecuta el siguiente comando.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\detener.ps1
@@ -34,7 +36,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\detener.ps1
 
 `iniciar.cmd` ejecuta el script con su ruta completa y el Python de `backend/.venv`. No necesitas activar el entorno virtual ni cambiar permanentemente la política de PowerShell.
 
-Puertos: **MySQL 3306**, **frontend 5173**, **API 8000**. Apache conserva **80/443**; no hace falta copiar el proyecto a `htdocs`. API interactiva: http://127.0.0.1:8000/docs. Registros: `tmp/runtime/`. El script registra sus procesos para detenerlos sin afectar XAMPP.
+XAMPP usa **3306 para MySQL** y **80/443 para Apache**. La web y la API prefieren **5173 y 8000**. Si un puerto está ocupado, el iniciador busca el siguiente par libre (por ejemplo, **5174 y 8001**). Sigue las direcciones que muestra para la web y para la documentación de la API en `/docs`. Los registros y los puertos activos están en `tmp/runtime/`.
 
 En otro equipo instala Python 3.14 y Node.js 24, ejecuta `preparar.ps1`, inicia MySQL de XAMPP y ejecuta `backend/.venv/Scripts/python.exe backend/scripts/init_mysql.py`. La base usa un usuario dedicado y contraseña privada. Para archivos, `max_allowed_packet=16M` debe estar en `[mysqld]` de XAMPP; aquí ya está configurado. `preparar.ps1` conserva cualquier `.env` existente.
 

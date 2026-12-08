@@ -32,9 +32,16 @@ from .sources import router as sources_router
 from .pipeline_routes import router as pipeline_router, MAX_UPLOAD_SIZE, ingest_content
 from .records import DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, activity_dict, record_activity
 
-ALLOWED_ORIGINS = set(os.getenv('JURIDIA_ALLOWED_ORIGINS', 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://testserver').split(','))
+DEV_PORT_OFFSET = int(os.getenv('JURIDIA_DEV_PORT_OFFSET', '0'))
+_local_origins = {
+    f'http://{host}:{port}': f'http://{host}:{port + DEV_PORT_OFFSET}'
+    for host in ('127.0.0.1', 'localhost') for port in (5173, 8000)
+}
+_configured_origins = os.getenv('JURIDIA_ALLOWED_ORIGINS', 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8000,http://testserver')
+# Move only previously allowed loopback origins to this instance's ports.
+ALLOWED_ORIGINS = {_local_origins.get(origin.strip(), origin.strip()) for origin in _configured_origins.split(',') if origin.strip()}
 SECURE_COOKIE = os.getenv('JURIDIA_SECURE_COOKIES', 'false').lower() == 'true'
-COOKIE_NAME = 'juridia_session'
+COOKIE_NAME = f'juridia_session_{5173 + DEV_PORT_OFFSET}' if DEV_PORT_OFFSET else 'juridia_session'
 hasher = PasswordHasher()
 dummy_hash = hasher.hash(secrets.token_hex(20))
 

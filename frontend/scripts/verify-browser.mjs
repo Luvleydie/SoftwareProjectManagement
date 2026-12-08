@@ -30,8 +30,13 @@ async function go(name) {
     .click();
 }
 try {
-  await page.goto("http://127.0.0.1:5173/", { waitUntil: "networkidle" });
+  const manifest = new URL("runtime/processes.json", out);
+  const records = existsSync(manifest) ? JSON.parse((await readFile(manifest, "utf8")).replace(/^\uFEFF/, "")) : [];
+  const webPort = records[0]?.web_port ?? 5173;
+  assert.ok(Number.isInteger(webPort) && webPort >= 5173 && webPort < 5193);
+  await page.goto(`http://127.0.0.1:${webPort}/`, { waitUntil: "networkidle" });
   if (apiMode) {
+    assert.equal(await page.title(), "Better Call Saul", "Verifica que el navegador abrió la instalación del proyecto.");
     await check("Registro y acceso con persistencia", async () => {
       await page.getByRole("button", { name: "¿Primera vez? Crea una cuenta" }).click();
       await page.getByLabel("Nombre", { exact: true }).fill("Usuario de prueba");

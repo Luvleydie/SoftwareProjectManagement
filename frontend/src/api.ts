@@ -17,20 +17,22 @@ export class ApiError extends Error {
   constructor(message: string, public status: number) { super(message); }
 }
 let csrf = "";
+const connectionError = "No se pudo conectar con Better Call Saul. Comprueba que el servidor esté en ejecución y vuelve a intentar.";
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
-    ...options,
-    credentials: "same-origin",
-    headers: {
-      ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(csrf ? { "X-CSRF-Token": csrf } : {}),
-      ...options.headers,
-    },
+      ...options,
+      credentials: "same-origin",
+      headers: {
+        ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+        ...options.headers,
+      },
     });
   } catch {
-    throw new ApiError("No se pudo conectar con Better Call Saul. Comprueba que el servidor esté en ejecución y vuelve a intentar.", 0);
+    throw new ApiError(connectionError, 0);
   }
   if (!response.ok) {
     const body = await response.json().catch(() => null);
@@ -38,13 +40,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       csrf = "";
       window.dispatchEvent(new Event("better-call-saul:session-expired"));
     }
-    throw new ApiError(
-      typeof body?.detail === "string"
-        ? body.detail
-        : typeof body?.detail?.detail === "string"
-          ? body.detail.detail
-          : "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.", response.status,
-    );
+    const detail = typeof body?.detail === "string" ? body.detail : body?.detail?.detail;
+    if (typeof detail === "string" && detail.trim()) throw new ApiError(detail, response.status);
+    const message = [502, 503, 504].includes(response.status)
+      ? connectionError
+      : "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.";
+    throw new ApiError(message, response.status);
   }
   if (response.status === 204) return undefined as T;
   return response.json();

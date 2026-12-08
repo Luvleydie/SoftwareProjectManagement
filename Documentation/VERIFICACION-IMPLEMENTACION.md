@@ -1,5 +1,13 @@
 # Verificación de la integración
 
+## Revisión del iniciador y del piloto comercial, 8 de diciembre de 2026
+
+Con el puerto 5173 ocupado por otra aplicación, se inició Better Call Saul en 5174 y su API en 8001. MySQL de XAMPP siguió en 3306. Se comprobó que una segunda ejecución reutiliza los procesos, que se pueden detener y volver a iniciar desde esta carpeta y que el navegador llega a la base a través de la web. Un error de conexión al servidor tiene un mensaje propio en el formulario de acceso.
+
+Con una cuenta temporal, Gemini 3.5 Flash-Lite leyó los tres documentos de ejemplo. El primero coincidió con la referencia (2.12 s), el segundo señaló el nombre y la CURP distintos (2.49 s) y el tercero detectó el vencimiento (2.43 s). Cada revisión dejó una entrada en el historial. En otro expediente, el chat recuperó el folio `MX-7281` y citó el archivo seleccionado en 1.95 s al primer intento. La búsqueda usó vectores de 768 dimensiones. Se eliminó la cuenta temporal al terminar.
+
+Pasaron 132 pruebas del backend y 18 de la interfaz. El navegador completó 18 recorridos con un proveedor de prueba y 11 contra la instalación con MySQL. En estos últimos, la comprobación automática de accesibilidad de la pantalla evaluada registró cero infracciones. También se compiló la interfaz para producción.
+
 ## Prueba del 8 de diciembre de 2026
 
 Se reinició la aplicación con MySQL de XAMPP en el puerto 3306 y se procesaron tres imágenes de práctica con Gemini. Los datos del primer documento coincidieron con la referencia. El segundo señaló diferencias de nombre y CURP. El tercero señaló la vigencia vencida. El historial conservó las tres revisiones y el intento fallido que precedió a la primera lectura.
