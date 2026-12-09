@@ -122,12 +122,24 @@ async def validation_error(request: Request, error: RequestValidationError):
     return JSONResponse({'detail': detail}, status_code=422)
 
 
+def forwarded_visit_origin(request: Request, origin: str) -> bool:
+    # Codespaces rewrites the browser's Origin and Host to the loopback port.
+    # Accept that translation only on this server and for a same-origin browser request.
+    public_host = getattr(app.state, 'codespace_host', None)
+    return bool(public_host and origin == 'http://localhost:8217'
+                and request.client and request.client.host in ('127.0.0.1', '::1')
+                and request.headers.get('host') == 'localhost:8217'
+                and request.headers.get('x-forwarded-host') == public_host
+                and request.headers.get('x-forwarded-proto') == 'https'
+                and request.headers.get('sec-fetch-site') == 'same-origin')
+
+
 @app.middleware('http')
 async def security_checks(request: Request, call_next):
     correlation_id = str(uuid4())
     if request.method in {'POST', 'PUT', 'PATCH', 'DELETE'}:
         origin = request.headers.get('origin')
-        if origin and origin not in ALLOWED_ORIGINS:
+        if origin and origin not in ALLOWED_ORIGINS and not forwarded_visit_origin(request, origin):
             return JSONResponse({'detail': 'Origen no autorizado.', 'code': 'INVALID_ORIGIN', 'request_id': correlation_id}, status_code=403)
         try:
             limit = (MAX_UPLOAD_SIZE + 256 * 1024) if request.url.path == '/api/pipeline/ingest' or request.url.path.endswith('/documents/upload') else (9 if request.url.path == '/api/documents/scan' else 2) * 1024 * 1024

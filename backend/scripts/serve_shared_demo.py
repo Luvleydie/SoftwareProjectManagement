@@ -32,6 +32,8 @@ def main():
     from app.main import app
 
     app.state.shared_demo = True
+    if origin and parsed.hostname.endswith('-8217.app.github.dev'):
+        app.state.codespace_host = parsed.hostname
     app.mount('/', StaticFiles(directory=dist, html=True), name='frontend')
     uvicorn.run(app, host='127.0.0.1', port=8217, proxy_headers=False)
 

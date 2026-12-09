@@ -39,6 +39,27 @@ def test_shared_demo_requires_the_prepared_login(monkeypatch):
         assert client.get('/api/workspace').status_code == 401
 
 
+def test_codespace_translated_origin_is_scoped_to_the_public_demo(monkeypatch):
+    from starlette.requests import Request
+    from app.main import forwarded_visit_origin
+
+    public = 'example-8217.app.github.dev'
+    monkeypatch.setattr(app.state, 'codespace_host', public, raising=False)
+    headers = {'host': 'localhost:8217', 'x-forwarded-host': public, 'x-forwarded-proto': 'https',
+               'sec-fetch-site': 'same-origin'}
+
+    def check(fields, peer='127.0.0.1', origin='http://localhost:8217'):
+        request = Request({'type': 'http', 'client': (peer, 1234),
+                           'headers': [(k.encode(), v.encode()) for k, v in fields.items()]})
+        return forwarded_visit_origin(request, origin)
+
+    assert check(headers)
+    assert not check({**headers, 'sec-fetch-site':'cross-site'})
+    assert not check({**headers, 'x-forwarded-host':'another-8217.app.github.dev'})
+    assert not check(headers, peer='192.0.2.2')
+    assert not check(headers, origin='https://otro.example')
+
+
 def test_all_profiles_contain_editable_records_downloadable_sources_and_history():
     with TestClient(app) as client:
         catalog = client.get(PREFIX)
