@@ -429,7 +429,7 @@ def put_case(case_id: UUID, body: CaseInput, auth=Depends(identity), db: Session
         # Server-owned fixture metadata cannot be forged or erased by editing a case.
         if previous.data.get('procedure_example') and previous.data.get('procedure_id') != data.get('procedure_id'):
             raise HTTPException(422, 'Un expediente de práctica conserva su trámite original.')
-        for key in ('example_kit', 'example_profile', 'procedure_example'):
+        for key in ('example_kit', 'example_profile', 'procedure_example', 'practice_profile_case', 'practice_files_version'):
             if key in previous.data:
                 data[key] = previous.data[key]
     return save_artifact(db, data, auth[0], 'cases')
@@ -655,7 +655,7 @@ def file_draft_version(draft_id: UUID, version: int, auth=Depends(identity), db:
     document = {'id': identifier, 'case_id': draft.case_id, 'name': f'{title[:200]} · v{version}.txt',
                 'created_at': datetime.now(timezone.utc).isoformat(), 'kind': 'other',
                 'mime_type': 'text/plain', 'size': len(content), 'text': source['text'], 'draft_source': origin}
-    if case.data.get('procedure_example') or case.data.get('example_kit') or user.password_hash.startswith('!practice:'):
+    if case.data.get('procedure_example') or case.data.get('example_kit') or case.data.get('practice_profile_case') or user.password_hash.startswith('!practice:'):
         document['procedure_sample'] = True
     return save_artifact(db, document, user, 'documents')
 

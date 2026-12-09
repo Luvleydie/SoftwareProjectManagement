@@ -73,7 +73,7 @@ def snapshot(db, user, case):
     procedure = get_procedure(case.get('procedure_id'))
     if not procedure:
         raise HTTPException(422, 'Elige uno de los tres trámites del catálogo para revisar el expediente.')
-    practice = bool(case.get('procedure_example') or user.password_hash.startswith('!practice:'))
+    practice = bool(case.get('procedure_example') or case.get('practice_profile_case') or user.password_hash.startswith('!practice:'))
     profile = case.get('example_profile') if case.get('procedure_example') else profile_data(db, user)
     reference = {key: (profile or {}).get(key, '') for key in ('full_name', 'curp', 'birth_date')}
     # Working copies filed from the editor are supporting notes, never proof of an official requirement.

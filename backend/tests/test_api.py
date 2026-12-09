@@ -92,6 +92,7 @@ def test_chat_examples_match_downloads_and_return_real_requirements():
         for card, fixture in zip(catalog['files'], ATTACHMENTS):
             download = c.get(card['file']['url'])
             assert download.status_code == 200 and fixture.filename in download.headers['content-disposition']
+            assert download.headers['content-type'] == 'application/pdf' and download.content.startswith(b'%PDF-')
             assert card['file']['name'] == fixture.filename
             assert markers[fixture.id] in file_passage(fixture)['passage']
         assert c.get('/api/chat/examples/apellido-curp/file').status_code == 404

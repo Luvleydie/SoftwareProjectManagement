@@ -75,7 +75,10 @@ def seed_personal_risks(db, user):
 
 @router.post('/history-examples', status_code=204)
 def prepare_history_examples(auth=Depends(identity), db=Depends(db_session)):
+    from .procedure_examples import upgrade_saved_examples
+
     user = auth[0]
+    upgrade_saved_examples(db, user.id)
     demo = PROFILES.get(user.password_hash.removeprefix('!practice:'))
     if demo:
         ensure_practice_history(db, user, demo)

@@ -619,6 +619,17 @@ blockquote { background: #fcf5e4; border-left-color: #bd963b; }
   .photo-receipt .text-button { margin-left: 0; }
 }
 .draft-purpose { max-width: 72ch; margin: 0 0 1rem; color: var(--muted); }
+.case-practice-picker {
+  display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: end;
+  padding: 1rem 1.25rem; margin-bottom: 1.25rem; border: 1px solid #dccba9;
+  border-inline-start: 4px solid #a92025; background: #fffaf0;
+}
+.case-practice-picker > div { flex: 1 1 16rem; align-self: center; }
+.case-practice-picker h2 { margin: 0; font-size: 1.2rem; }
+.case-practice-picker p { margin: .25rem 0 0; }
+.case-practice-picker .field { margin: 0; max-width: 100%; }
+.case-practice-picker .form-error { flex-basis: 100%; }
+.case-file-link { display: inline-flex; align-items: center; gap: .35rem; padding: .35rem 0; text-decoration: underline; }
 .draft-toolbar { flex-wrap: wrap; gap: .75rem; }
 .draft-toolbar select { max-width: 100%; }
 .draft-pending, .draft-discard {

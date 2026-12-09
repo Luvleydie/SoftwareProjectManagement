@@ -7,13 +7,11 @@ import { Modal, Notice } from "./components";
 import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import ExtractionEditor from "./ExtractionEditor";
 import DocumentReviewHistory from "./DocumentReviewHistory";
-import DocumentOriginal from "./DocumentOriginal";
-import DocumentTextReader from "./DocumentTextReader";
+import DocumentOriginal, { fileFormat } from "./DocumentOriginal";
 import DocumentFileDialog, { type FileTab } from "./DocumentFileDialog";
 import { ReviewStamp } from "./DocumentReviewBadge";
 
 export const documentKinds: Record<string, string> = { identification: "Identificación", birth_certificate: "Acta de nacimiento", curp: "Constancia CURP", address_proof: "Comprobante de domicilio", receipt: "Recibo o comprobante de compra", contract: "Contrato", other: "Otro documento" };
-export function isPhotoDocument(document: PrivateDocument) { return document.mime_type?.startsWith("image/") === true; }
 const blankProfile: Profile = { full_name: "", curp: "", birth_date: "", address: "", state: "", phone: "" };
 
 async function preparePhoto(file: File): Promise<string> {
@@ -147,7 +145,7 @@ export function DocumentReviewDialog({ document, initialTab, onClose, onSaved, h
     setSequence(previous => previous + 1);
     await onSaved(next);
   }
-  if (!isPhotoDocument(value)) return <DocumentFileDialog document={value} initialTab={initialTab} onClose={onClose} onSaved={acceptReview} />;
+  if (fileFormat(value) !== "Foto") return <DocumentFileDialog document={value} initialTab={initialTab} onClose={onClose} onSaved={acceptReview} />;
   return <Modal title={value.name} onClose={() => { if (!busy) onClose(); }} wide>
     {value.example && <p className="example-note"><strong>Documento ficticio · {value.example.title}</strong><span>Esperado: {value.example.expected}. Se compara con el titular de ejemplo.</span></p>}
     <div className="review-layout">
@@ -160,8 +158,7 @@ export function DocumentReviewDialog({ document, initialTab, onClose, onSaved, h
       </div>
     </div>
     <ul className="review-issues">{value.review?.issues.map(issue => <li key={issue.code} className={issue.severity}>{issue.severity === "warning" ? <FileWarning size={18} /> : <FileCheck2 size={18} />}<span>{issue.message}</span></li>)}</ul>
-    {value.text && <details className="transcription"><summary>Ver transcripción de la foto</summary><DocumentTextReader text={value.text} /></details>}
-    <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={acceptReview} />
+    {value.text && <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={acceptReview} />}
     <DocumentReviewHistory document={value} />
     {providerReady ? <label className="consent-field"><input disabled={busy} type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Autorizo volver a enviar esta foto a {aiProviderLabel(provider)} en la nube para intentar una nueva lectura.</span></label> : <p role="status" className="small muted">Comprueba la conexión en Configuración para identificar el proveedor que recibirá la foto.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}

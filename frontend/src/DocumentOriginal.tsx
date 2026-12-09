@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
+import { API_MODE } from "./api";
 import type { Document } from "./types";
 import DocumentTextReader from "./DocumentTextReader";
 import "./documentViewer.css";
 
 export function fileFormat(document: Document) {
-  if (document.mime_type?.startsWith("image/")) return "Foto";
-  if (document.mime_type === "application/pdf" || /\.pdf$/i.test(document.name)) return "PDF";
-  if (document.mime_type?.includes("wordprocessingml") || /\.docx$/i.test(document.name)) return "Word";
+  const mime = document.mime_type?.split(";")[0].trim().toLowerCase();
+  if (mime?.startsWith("image/")) return "Foto";
+  if (mime === "application/pdf") return "PDF";
+  if (mime?.includes("wordprocessingml")) return "Word";
+  if (mime === "text/plain") return "Texto";
+  if (/\.(?:jpe?g|png|webp)$/i.test(document.name)) return "Foto";
+  if (/\.pdf$/i.test(document.name)) return "PDF";
+  if (/\.docx$/i.test(document.name)) return "Word";
   return "Texto";
 }
 
@@ -19,6 +25,11 @@ export function isPracticeFile(document: Document) {
 export default function DocumentOriginal({ document }: { document: Document }) {
   const format = fileFormat(document);
   if (format === "Texto") return <DocumentTextReader text={document.original_extraction?.text ?? document.text} />;
+  if (!API_MODE) return <>
+    <p className="small muted">Este registro del navegador conserva únicamente el texto.</p>
+    <DocumentTextReader text={document.text} />
+  </>;
+  if (format === "Word") return <p>Descarga el original para abrirlo en Word y conservar su formato.</p>;
   return <OriginalImage key={document.id} name={document.name} pdf={format === "PDF"}
     url={`/api/documents/${document.id}/${format === "PDF" ? "preview" : "file"}`} />;
 }

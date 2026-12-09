@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PhotoUpload, DocumentReviewDialog } from "./AccountWorkflows";
+import { replaceReadingFragment } from "./ExtractionEditor";
 import ConsultationView from "./ConsultationView";
 import ServiceStatus from "./ServiceStatus";
 import { aiProviderLabel, isKnownAI } from "./aiProvider";
@@ -76,19 +77,47 @@ describe("Consentimiento según el proveedor real", () => {
     expect(html).not.toContain("Generación verificada");
   });
 
-  it("un PDF importado muestra texto y descarga sin tratarlo como una foto", () => {
+  it.each(["original", "findings"] as const)("un PDF abre la página original incluso al entrar por %s", initialTab => {
     const html = renderToStaticMarkup(<DocumentReviewDialog
-      document={{ ...savedPhoto, name: "Contrato.pdf", mime_type: "application/pdf", text: "Texto extraído de prueba" }}
-      initialTab="text"
+      document={{ ...savedPhoto, name: "Contrato.pdf", mime_type: "application/pdf", text: "El pago vence en diciembre. Texto extraído de prueba." }}
+      initialTab={initialTab}
       onClose={noop} onSaved={saved} health={status("gemini")} />);
-    expect(html).toContain("Vista original");
-    expect(html).toContain("Texto extraído de prueba");
+    expect(html).toContain("Vista original del documento");
+    expect(html).toContain("Página siguiente");
+    expect(html).toContain("Corregir lectura");
+    expect(html).not.toContain("Texto extraído de prueba");
+    expect(html).not.toContain("Texto del documento");
+    expect(html).not.toContain("Descargar texto");
     expect(html).toContain("Descargar original");
-    expect(html).not.toContain("<img");
     expect(html).not.toContain("Volver a escanear");
     expect(html).not.toContain("Autorizo");
   });
 
+  it("una foto de ejemplo heredada conserva el cotejo sin mostrar transcripciones ni versiones anteriores", () => {
+    const html = renderToStaticMarkup(<DocumentReviewDialog
+      document={{ ...savedPhoto, name: "Ejemplo.JPEG", mime_type: undefined, text: "Texto privado corregido",
+        original_extraction: { text: "Lectura privada anterior", scan: null },
+        example: { scenario: "matching", title: "Coincidencia", expected: "Datos coincidentes" } }}
+      onClose={noop} onSaved={saved} health={status("gemini")} />);
+    expect(html).toContain("Vista original del documento");
+    expect(html).toContain("Comparar con titular de ejemplo");
+    expect(html).toContain("Volver a escanear");
+    expect(html).not.toMatch(/transcripción|Texto privado corregido|Lectura privada anterior/i);
+  });
+
+  it("el texto original de un TXT sigue siendo legible y buscable", () => {
+    const html = renderToStaticMarkup(<DocumentReviewDialog
+      document={{ ...savedPhoto, name: "Recibo.txt", mime_type: undefined, text: "Recibo de muestra" }}
+      onClose={noop} onSaved={saved} health={null} />);
+    expect(html).toContain("Recibo de muestra");
+    expect(html).toContain("Buscar en el documento");
+  });
+
+  it("corrige solo un fragmento identificado de manera única", () => {
+    expect(replaceReadingFragment("La suma es de $450 pesos.", "$450", "$500")).toBe("La suma es de $500 pesos.");
+    expect(() => replaceReadingFragment("pago y pago", "pago", "abono")).toThrow("varias veces");
+    expect(() => replaceReadingFragment("pago", "plazo", "fecha")).toThrow("no aparece");
+  });
   it("el visor del PDF se abre sin depender del proveedor de IA", () => {
     const html = renderToStaticMarkup(<DocumentReviewDialog
       document={{ ...savedPhoto, name: "Prueba.pdf", mime_type: "application/pdf", text: "" }}

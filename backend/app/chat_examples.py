@@ -10,11 +10,6 @@ from .catalog import PROCEDURES
 
 router = APIRouter(prefix='/api/chat/examples', tags=['ejemplos'])
 FILES = Path(__file__).with_name('sample_files')
-MEDIA_TYPES = {
-    '.pdf': 'application/pdf',
-    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    '.txt': 'text/plain',
-}
 
 
 @dataclass(frozen=True)
@@ -49,9 +44,9 @@ QUESTIONS = (
 )
 ATTACHMENTS = (
     ChatExample('ticket-tienda', 'Ticket y etiqueta de tienda', 'Mira el ticket y la etiqueta. Resta el precio anunciado al importe cobrado, dime la diferencia en pesos y cómo puedo reclamarla.', 'risk', 'ticket-y-etiqueta.pdf'),
-    ChatExample('orden-servicio', 'Orden de reparación', 'Según la orden de reparación, ¿cuánto se pagó de anticipo y cuántos pesos quedan por pagar? Calcula el saldo y señala qué quedó por acordar sobre entrega y cancelación.', filename='orden-de-reparacion.docx'),
-    ChatExample('cotejo-curp', 'Dos versiones del apellido', 'Transcribe el segundo apellido que aparece en el acta y el que aparece en la constancia CURP del archivo. ¿Qué documentos llevaría al módulo para revisar esa diferencia?', filename='cotejo-de-apellidos.txt'),
-    ChatExample('ficha-acta', 'Solicitud de copia del acta', 'Lee la ficha adjunta. ¿Qué dato falta para buscar el acta de nacimiento sin CURP y cuál sería el siguiente paso?', filename='solicitud-de-acta.txt'),
+    ChatExample('orden-servicio', 'Orden de reparación', 'Según la orden de reparación, ¿cuánto se pagó de anticipo y cuántos pesos quedan por pagar? Calcula el saldo y señala qué quedó por acordar sobre entrega y cancelación.', filename='orden-de-reparacion.pdf'),
+    ChatExample('cotejo-curp', 'Dos versiones del apellido', 'Compara el segundo apellido del acta con el de la constancia CURP. ¿Dónde está la diferencia y qué documentos llevaría al módulo?', filename='cotejo-de-apellidos.pdf'),
+    ChatExample('ficha-acta', 'Solicitud de copia del acta', 'Lee la ficha adjunta. ¿Qué dato falta para buscar el acta de nacimiento sin CURP y cuál sería el siguiente paso?', filename='solicitud-de-acta.pdf'),
 )
 GUIDES = tuple(ChatExample(
     'guia-' + p['id'], p['title'],
@@ -76,7 +71,7 @@ def download(example_id: str):
     if not example or not example.filename:
         raise HTTPException(404, 'Archivo de ejemplo no disponible.')
     path = FILES / example.filename
-    return FileResponse(path, filename=path.name, media_type=MEDIA_TYPES[path.suffix])
+    return FileResponse(path, filename=path.name, media_type='application/pdf')
 
 
 @lru_cache(maxsize=len(ATTACHMENTS))
@@ -85,7 +80,7 @@ def file_passage(example: ChatExample) -> dict:
     from rag.nodes.parse import parse_node
 
     path = FILES / example.filename
-    result = parse_node({'raw_content': path.read_bytes(), 'detected_mime': MEDIA_TYPES[path.suffix]})
+    result = parse_node({'raw_content': path.read_bytes(), 'detected_mime': 'application/pdf'})
     sections = result.get('sections', [])
     text = '\n'.join(part for s in sections for part in (s['heading'], s['body']) if part).strip()
     if not text or len(text) > 2200:
@@ -93,6 +88,6 @@ def file_passage(example: ChatExample) -> dict:
     return {
         'passage_id': f'sample:{example.id}', 'document_id': f'sample:{example.id}',
         'origin': 'example', 'title': path.name, 'passage': text,
-        'locator': 'Página 1' if path.suffix == '.pdf' else 'Texto del archivo',
+        'locator': 'Página 1',
         'url': example.file_url,
     }

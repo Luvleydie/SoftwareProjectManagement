@@ -16,6 +16,7 @@ import "./procedures.css";
 
 type Props = {
   data: Workspace;
+  initialCaseId?: string;
   onSaveCase: (value: Case) => Promise<void>;
   onRefresh: () => Promise<void>;
   notify: (message: string) => void;
@@ -31,16 +32,16 @@ const sampleNames: Record<string, string> = {
   "curp-correccion": "Cotejo de apellido", "acta-nacimiento": "Búsqueda de una copia", "queja-profeco": "Cobro de una cafetera",
 };
 const storageKey = "better-call-saul:ultimo-tramite";
-function initialCase(data: Workspace) {
+function initialCase(data: Workspace, requested?: string) {
   let last = "";
   try { last = sessionStorage.getItem(storageKey) || ""; } catch { /* Storage is optional. */ }
   const cases = data.cases.filter(c => c.procedure_id);
-  return cases.find(c => c.id === last)?.id || cases[0]?.id || "";
+  return cases.find(c => c.id === requested)?.id || cases.find(c => c.id === last)?.id || cases[0]?.id || "";
 }
 
-export default function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile, onGuide, onStartDraft, practiceProfile, health }: Props) {
+export default function ProceduresView({ data, initialCaseId, onSaveCase, onRefresh, notify, onProfile, onGuide, onStartDraft, practiceProfile, health }: Props) {
   const [catalog, setCatalog] = useState<Procedure[]>([]);
-  const [selected, setSelected] = useState(() => initialCase(data));
+  const [selected, setSelected] = useState(() => initialCase(data, initialCaseId));
   const [creating, setCreating] = useState<Case | null>(null);
   const [opening, setOpening] = useState("");
   const [explaining, setExplaining] = useState("");
@@ -49,6 +50,11 @@ export default function ProceduresView({ data, onSaveCase, onRefresh, notify, on
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!initialCaseId || loading) return;
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "start" });
+  }, [initialCaseId, loading]);
   const current = data.cases.find(c => c.id === selected && c.procedure_id);
   const currentGuide = catalog.find(p => p.id === current?.procedure_id);
   const cases = data.cases.filter(c => c.procedure_id);
@@ -159,7 +165,7 @@ function CasePreparation({ current, data, onRefresh, onSaveCase, notify, health,
   const allDocs = data.documents.filter(d => d.case_id === current.id);
   const docs = allDocs.filter(d => !d.omit_from_procedure && !d.draft_source);
   const opened = allDocs.find(d => d.id === openedId);
-  const practice = current.procedure_example || practiceProfile;
+  const practice = current.procedure_example || current.practice_profile_case || practiceProfile;
   const hasEvidence = docs.some(d => !d.example && (practice || !d.procedure_sample) && Boolean(
     d.text?.trim() || d.scan?.full_name || d.scan?.curp || d.scan?.birth_date || d.scan?.expiry_date));
   const report = saved && confirmed.length === saved.confirmations.length && confirmed.every(id => saved.confirmations.includes(id)) ? saved : null;
@@ -244,7 +250,7 @@ function CasePreparation({ current, data, onRefresh, onSaveCase, notify, health,
           <blockquote key={index}>«{e.quote}»<cite>{docs.find(d => d.id === e.document_id)?.name}</cite></blockquote>)}</details>}
         {procedure.id === "queja-profeco" && item.id === "solicitud" && <div className="draft-next-step"><button className="text-button" disabled={busy} onClick={() => onStartDraft(current.id)}>Redactar relato en Borradores</button>
           <p className="small muted">Puedes usar el relato revisado al llenar el formato oficial.</p>
-          {current.procedure_example && <div><a className="text-button" href="/ejemplos/queja-cafetera.txt" download>Descargar solicitud de práctica completada (TXT)</a>
+          {current.procedure_example && <div><a className="text-button" href="/ejemplos/queja-cafetera.pdf" download>Descargar solicitud de práctica completada (PDF)</a>
             <p className="small muted">Súbela a este requisito y vuelve a revisar el expediente de la cafetera.</p></div>}
           <a className="text-button" href={procedure.sources[0].url} target="_blank" rel="noreferrer">Ver formato e indicaciones de PROFECO <ExternalLink size={14} /></a>
         </div>}

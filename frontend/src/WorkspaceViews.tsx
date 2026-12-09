@@ -54,6 +54,8 @@ export function CasesView({
   onCreate,
   onEdit,
   onAsk,
+  onOpenFiles,
+  onOpenExample,
 }: {
   data: Workspace;
   initialTasksCaseId?: string;
@@ -62,8 +64,13 @@ export function CasesView({
   onCreate: () => void;
   onEdit: (c: Case) => void;
   onAsk: (c: Case) => void;
+  onOpenFiles: (caseId: string) => void;
+  onOpenExample: (procedureId: string) => Promise<void>;
 }) {
   const [filter, setFilter] = useState("Todos");
+  const [example, setExample] = useState("curp-correccion");
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState("");
   const [tasksCase, setTasksCase] = useState<Case | null>(() => data.cases.find(c => c.id === initialTasksCaseId) || null);
   const query = normalizeSearch(search);
   const cases = data.cases.filter(
@@ -73,6 +80,25 @@ export function CasesView({
   );
   return (
     <>
+      {API_MODE && <form className="case-practice-picker" onSubmit={async event => {
+        event.preventDefault();
+        if (opening) return;
+        setError(""); setOpening(true);
+        try { await onOpenExample(example); }
+        catch (cause) { setError((cause as Error).message); }
+        finally { setOpening(false); }
+      }}>
+        <div><h2>Expedientes de práctica</h2><p>Abre un caso con documentos ficticios ya adjuntos.</p></div>
+        <label className="field">Trámite de ejemplo
+          <select value={example} disabled={opening} onChange={e => setExample(e.target.value)}>
+            <option value="curp-correccion">Corrección de CURP</option>
+            <option value="acta-nacimiento">Copia de acta de nacimiento</option>
+            <option value="queja-profeco">Queja ante PROFECO</option>
+          </select>
+        </label>
+        <button className="button secondary" disabled={opening}><FolderOpen size={16} /> {opening ? "Abriendo…" : "Abrir ejemplo"}</button>
+        {error && <p role="alert" className="form-error">{error}</p>}
+      </form>}
       <div className="view-toolbar">
         <SearchField
           value={search}
@@ -119,15 +145,15 @@ export function CasesView({
                   "Añade el contexto de tu consulta o trámite."}
               </p>
               <div className="event-counts">
-                <FileText size={14} />
-                {data.documents.filter((d) => d.case_id === c.id).length}{" "}
-                documentos<span>·</span>
+                <button type="button" className="text-button case-file-link" onClick={() => onOpenFiles(c.id)}>
+                  <FileText size={15} /> Ver documentos ({data.documents.filter(d => d.case_id === c.id).length})
+                </button><span>·</span>
                 {data.drafts.filter((d) => d.case_id === c.id).length}{" "}
                 borradores
               </div>
               <div className="event-actions">
                 <button className="button secondary" onClick={() => onEdit(c)}>
-                  Ver expediente
+                  Editar expediente
                 </button>
                 <button className="button primary" onClick={() => onAsk(c)}>
                   Consultar
@@ -185,7 +211,7 @@ export function DocumentsView({
   data: Workspace;
   initialDocumentId?: string;
   onChatExamples: () => void;
-  onProcedures: () => void;
+  onProcedures: (caseId?: string) => void;
   onCreateCase: () => void;
   onImported: (d: PrivateDocument) => void;
   onSave: (d: PrivateDocument) => Promise<void>;
@@ -259,8 +285,8 @@ export function DocumentsView({
         onImported(imported.workspace_document);
         showNewText(imported.workspace_document.name);
         setOpened(imported.workspace_document);
-        setFileTab("text");
-        notify("Documento importado. Revisa el texto extraído antes de consultarlo con IA.");
+        setFileTab("original");
+        notify("Documento incorporado al expediente.");
         return;
       }
       const text = new TextDecoder("utf-8", { fatal: true }).decode(
@@ -358,6 +384,8 @@ export function DocumentsView({
       {data.cases.length > 0 && <section className="document-register" aria-labelledby="document-register-title">
         <div className="file-shelf-heading"><h2 id="document-register-title">Archivo de documentos</h2>
           <div className="file-shelf-links"><span>{documents.length} {documents.length === 1 ? "archivo" : "archivos"}</span>
+            {API_MODE && data.cases.some(c => c.id === caseFilter && c.procedure_id) &&
+              <button type="button" className="text-button" onClick={() => onProcedures(caseFilter)}>Revisar este trámite</button>}
             {API_MODE && <button type="button" className="text-button" onClick={() => document.getElementById("practice-photos-title")?.focus()}>Ver fotos de ejemplo</button>}
           </div></div>
         <div className="view-toolbar">
@@ -441,7 +469,7 @@ export function DocumentsView({
         )}
       </section>}
       {API_MODE && <PhotoExampleShelf busy={busy} onPractice={() => setExamples(true)}
-        onProcedures={onProcedures} onChatExamples={onChatExamples} />}
+        onProcedures={() => onProcedures()} onChatExamples={onChatExamples} />}
       {uploadCase && <VectorIndexPanel caseId={uploadCase} documents={data.documents} disabled={busy} onBusyChange={setBusy} />}
       {data.cases.length > 0 && <Notice>
         Las fotos se comparan con Mi perfil y otros documentos del expediente. Los avisos necesitan revisión: no acreditan autenticidad ni validez legal.

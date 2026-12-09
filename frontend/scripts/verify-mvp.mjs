@@ -398,18 +398,8 @@ try {
     assert.equal(importedDocument.mime_type, 'application/pdf');
     assert.ok(importedDocument.text.includes('PDF-E2E-2026'));
     const dialog = page.getByRole('dialog', { name: 'contrato-sintetico.pdf' });
-    await dialog.locator('.document-text').filter({ hasText: 'PDF-E2E-2026' }).waitFor();
-    const readerSearch = dialog.getByRole('searchbox', { name: 'Buscar en el documento' });
-    await readerSearch.fill('pruéba');
-    await dialog.locator('.document-text mark').filter({ hasText: /^prueba$/i }).waitFor();
-    await dialog.getByRole('button', { name: 'Coincidencia siguiente' }).click();
-    await dialog.getByRole('status').filter({ hasText: /^2 de / }).waitFor();
-    await readerSearch.fill('folio-que-no-existe');
-    await dialog.getByText('Sin coincidencias', { exact: true }).waitFor();
-    await readerSearch.fill('');
-    assert.equal(await dialog.getByRole('img').count(), 0);
+    assert.equal(await dialog.getByRole('button', { name: 'Texto del documento', exact: true }).count(), 0);
     assert.equal(await dialog.getByRole('button', { name: 'Volver a escanear' }).count(), 0);
-    await dialog.getByRole('button', { name: 'Vista original', exact: true }).click();
     await dialog.getByRole('img', { name: 'Página 1 de contrato-sintetico.pdf' }).evaluate(image => image.decode());
     await dialog.getByText('Página 1 de 2', { exact: true }).waitFor();
     await dialog.getByRole('button', { name: 'Página siguiente' }).click();
@@ -541,9 +531,9 @@ try {
     await page.getByLabel('Filtrar documentos por expediente').selectOption(importedDocument.case_id);
     await page.locator('.document-row').filter({ hasText: importedDocument.name }).getByRole('button', { name: 'Revisar', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'contrato-sintetico.pdf' });
-    await dialog.getByRole('button', { name: 'Texto del documento', exact: true }).click();
     await dialog.getByRole('button', { name: 'Corregir lectura', exact: true }).click();
-    await dialog.getByLabel('Texto leído', { exact: true }).fill('CONTRATO SINTÉTICO DE PRUEBA. Referencia PDF-E2E-2026. Fecha correcta de entrega: 1 de diciembre de 2026.');
+    await dialog.getByLabel('Fragmento por corregir', { exact: true }).fill('30 de noviembre de 2026');
+    await dialog.getByLabel('Texto correcto', { exact: true }).fill('1 de diciembre de 2026');
     await dialog.getByLabel('Motivo de la corrección', { exact: true }).fill('Ejemplo de corrección de una fecha mal transcrita.');
     await dialog.screenshot({ path: path.join(out, 'mvp-correction-form.png') });
     await dialog.locator('.extraction-editor').screenshot({ path: path.join(out, 'manual-correction.png') });
@@ -834,13 +824,13 @@ try {
       assert.equal(await page.getByLabel('Mensaje', { exact: true }).inputValue(), responses[0].question);
       await page.getByRole('button', { name: 'Reintentar ejemplo' }).click();
       await page.locator('.chat-message.assistant').getByText('Fuentes y detalles', { exact: true }).click();
-      await page.locator('.chat-message.assistant').getByRole('link', { name: 'orden-de-reparacion.docx' }).waitFor();
+      await page.locator('.chat-message.assistant').getByRole('link', { name: 'orden-de-reparacion.pdf' }).waitFor();
       assert.equal(responses.length, 2);
       assert.deepEqual(responses[0], responses[1]);
       assert.equal(responses[1].case_id, null);
       assert.deepEqual(responses[1].document_ids, []);
       await page.reload({ waitUntil: 'networkidle' });
-      await page.locator('.chat-example-context').getByRole('link', { name: 'orden-de-reparacion.docx' }).waitFor();
+      await page.locator('.chat-example-context').getByRole('link', { name: 'orden-de-reparacion.pdf' }).waitFor();
       await page.getByLabel('Mensaje', { exact: true }).fill('¿De cuánto fue el anticipo?');
       const send = page.getByRole('button', { name: 'Enviar', exact: true });
       assert.equal(await send.isDisabled(), true);
@@ -924,10 +914,10 @@ try {
           const result = await review(status);
           assert.equal(result.items.find(i => i.id === 'identificacion').status, status === 'ready' ? 'ok' : 'issue');
         }
-        const remove = page.getByRole('button', { name: 'Apartar de la revisión identificacion-vigente.txt' });
+        const remove = page.getByRole('button', { name: 'Apartar de la revisión identificacion-vigente.pdf' });
         await remove.click();
         await review('incomplete');
-        const aside = page.getByRole('button', { name: 'Volver a incluir identificacion-vigente.txt' });
+        const aside = page.getByRole('button', { name: 'Volver a incluir identificacion-vigente.pdf' });
         if (!(await aside.isVisible())) await page.getByText('Archivos apartados', { exact: false }).first().click();
         await aside.click();
         await review('ready');
@@ -959,11 +949,11 @@ try {
         assert.ok(exampleFile.ok());
         const formUpload = page.waitForResponse(r => r.url().includes('/api/pipeline/ingest') && r.request().method() === 'POST');
         await page.getByLabel(/Subir archivo para Formato de solicitud/).setInputFiles({
-          name: 'formato-de-practica.txt', mimeType: 'text/plain',
+          name: 'formato-de-practica.pdf', mimeType: 'application/pdf',
           buffer: await exampleFile.body(),
         });
         assert.equal((await formUpload).status(), 201);
-        await page.getByRole('button', { name: 'formato-de-practica.txt', exact: true }).waitFor();
+        await page.getByRole('button', { name: 'formato-de-practica.pdf', exact: true }).waitFor();
         await review('ready');
       }
     }

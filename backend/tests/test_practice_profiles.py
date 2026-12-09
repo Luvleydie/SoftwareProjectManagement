@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
+import pymupdf
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
@@ -85,7 +86,8 @@ def test_all_profiles_contain_editable_records_downloadable_sources_and_history(
             assert client.get('/api/profile').json()['full_name'] == profile['name']
             data = client.get('/api/workspace/export').json()
             assert len(data['cases']) == len(data['drafts']) == len(data['tasks']) == 2
-            assert len(data['documents']) == len(data['draft_versions']) == 4
+            assert len(data['documents']) == 6 and len(data['draft_versions']) == 4
+            assert sum(d.get('sample_note_model') == 'gemini-3.5-flash-lite' for d in data['documents']) == 2
             assert len(data['consultations']) == 8
             assert len({m['conversation_id'] for m in data['consultations']}) == 4
             history = client.get('/api/history').json()
@@ -95,8 +97,15 @@ def test_all_profiles_contain_editable_records_downloadable_sources_and_history(
             assert {e['target']['id'] for e in history if e['category'] == 'risk'} == risk_threads
             assert {'profile', 'case', 'document', 'draft', 'task', 'chat', 'risk'} <= {e['category'] for e in history}
             for doc in data['documents']:
-                assert client.get(f"/api/documents/{doc['id']}/file").content == doc['text'].encode()
-                assert doc['size'] == len(doc['text'].encode())
+                download = client.get(f"/api/documents/{doc['id']}/file")
+                assert doc['name'].endswith('.pdf') and download.headers['content-type'] == 'application/pdf'
+                assert doc['size'] == len(download.content)
+                with pymupdf.open(stream=download.content) as pdf:
+                    text = pdf[0].get_text()
+                    assert 'FICTICIO · SIN VALIDEZ OFICIAL' in text and len(pdf) == 1
+                    if doc.get('sample_note_model'):
+                        assert 'GEMINI 3.5 FLASH-LITE' in text
+                assert client.get(f"/api/documents/{doc['id']}/preview").headers['content-type'] == 'image/png'
             for turn in data['consultations']:
                 assert turn['is_demo_script'] and 'generation' not in turn
                 for c in turn['citations']:
@@ -136,6 +145,40 @@ def test_profiles_are_private_by_browser_and_cannot_replace_a_signed_in_account(
         first.post('/api/auth/logout', headers={'x-csrf-token': personal['csrf']})
         assert first.post(PREFIX + '/ines', headers={'origin': 'https://foreign.invalid'}).status_code == 403
         assert first.post(PREFIX + '/inventado').status_code == 404
+
+
+def test_old_profile_files_upgrade_in_place_without_changing_a_manual_edit(monkeypatch):
+    from app.main import Artifact
+    from app.practice_papers import PRACTICE
+    from app.practice_profiles import PROFILES
+    from app.records import DocumentFile
+
+    with TestClient(app) as client:
+        with monkeypatch.context() as previous:
+            previous.setattr(practice_routes, 'ensure_practice_history', lambda *_: False)
+            open_as(client, 'marina')
+        with SessionLocal.begin() as db:
+            case = next(c for c in db.scalars(select(Artifact).where(Artifact.kind == 'cases'))
+                        if c.data['procedure_id'] == 'curp-correccion')
+            old_files = PROFILES['marina'].cases[0].documents
+            saved_ids = {}
+            for key, passage in old_files:
+                doc = next(d for d in db.scalars(select(Artifact).where(Artifact.case_id == case.id, Artifact.kind == 'documents'))
+                           if passage in d.data['text'])
+                pristine = PRACTICE + '\n\n' + passage
+                body = pristine if key == 'transcripcion-acta.txt' else 'Mi edición privada.'
+                doc.data = {**doc.data, 'name': key, 'text': body, 'size': len(pristine.encode()), 'mime_type': 'text/plain'}
+                blob = db.get(DocumentFile, doc.id)
+                blob.mime_type, blob.content = 'text/plain', pristine.encode()
+                saved_ids[key] = doc.id
+        open_as(client, 'marina')
+        docs = {d['id']: d for d in client.get('/api/workspace').json()['documents']}
+        migrated = docs[saved_ids['transcripcion-acta.txt']]
+        kept = docs[saved_ids['transcripcion-curp.txt']]
+        assert migrated['name'] == 'acta-de-nacimiento.pdf' and client.get('/api/documents/' + migrated['id'] + '/file').content.startswith(b'%PDF')
+        assert kept['text'] == 'Mi edición privada.' and kept['name'] == 'transcripcion-curp.txt'
+        open_as(client, 'marina')
+        assert {d['id'] for d in client.get('/api/workspace').json()['documents']} == set(docs)
 
 
 def test_demo_continuation_only_uses_selected_documents(monkeypatch):

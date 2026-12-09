@@ -22,6 +22,7 @@ export interface Case {
   procedure_id?: string | null;
   example_kit?: string;
   procedure_example?: boolean;
+  practice_profile_case?: boolean;
   example_profile?: Profile;
 }
 export interface Document {

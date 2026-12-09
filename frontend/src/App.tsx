@@ -60,6 +60,10 @@ export default function App() {
     navigate(next);
     if (moveFocus) requestAnimationFrame(() => pageTitle.current?.focus());
   }
+  function openCaseFiles(caseId: string) {
+    w.setCaseFilter(caseId);
+    navigate("documentos");
+  }
   function openHistoryTarget(target: HistoryTarget) {
     switch (target.type) {
       case "conversation": w.openChat("", "", false, target.id); break;
@@ -185,10 +189,17 @@ export default function App() {
               onCreate={w.createCase}
               onEdit={w.setCaseForm}
               onAsk={w.askAbout}
+              onOpenFiles={openCaseFiles}
+              onOpenExample={async slug => {
+                const result = await api.openProcedureExample(slug);
+                await w.refreshWorkspace();
+                openCaseFiles(result.case_id);
+              }}
             />
           )}
           {view === "tramites" && <ProceduresView
             data={data} health={w.health} practiceProfile={!!w.user?.demo_profile}
+            initialCaseId={w.historyTarget?.type === "case" ? w.historyTarget.id : undefined}
             onSaveCase={w.saveCase} onRefresh={w.refreshWorkspace} notify={w.notify}
             onProfile={() => navigate("perfil")} onStartDraft={caseId => navigate("borradores", { type: "case", id: caseId })}
             onGuide={async procedure => {
@@ -204,7 +215,7 @@ export default function App() {
               data={data}
               initialDocumentId={w.historyTarget?.type === "document" ? w.historyTarget.id : undefined}
               onChatExamples={() => w.openChat("", "", true)}
-              onProcedures={() => navigate("tramites")}
+              onProcedures={caseId => navigate("tramites", caseId ? { type: "case", id: caseId } : null)}
               onCreateCase={w.createCase}
               onImported={w.rememberDocument}
               onSave={w.saveDocument}

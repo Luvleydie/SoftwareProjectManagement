@@ -40,6 +40,7 @@ def main():
         credentials = json.loads(access.read_text(encoding='utf-8'))
         if credentials.get('email') != email:
             raise SystemExit('El archivo de acceso no corresponde a esta cuenta de visita.')
+        profile = PROFILES['marina']
         if user:
             from argon2.exceptions import InvalidHashError, VerificationError
             try:
@@ -47,13 +48,12 @@ def main():
             except (InvalidHashError, VerificationError):
                 raise SystemExit('El acceso guardado no coincide con la cuenta. Los datos se conservan.') from None
         else:
-            profile = PROFILES['marina']
             user = UserRow(id=str(uuid4()), name=profile.name, email=email,
                            password_hash=hasher.hash(credentials['password']))
             db.add(user)
             db.flush()
             seed_profile(db, user, profile)
-            ensure_practice_history(db, user, profile)
+        ensure_practice_history(db, user, profile)
     print(f'Cuenta de visita preparada. Acceso local: {access}')
 
 

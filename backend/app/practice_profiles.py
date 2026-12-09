@@ -11,6 +11,7 @@ from .catalog import get_procedure
 from .database import Base
 from .legal import DISCLAIMER, RiskOutput, retrieve_official_passages, validated_result
 from .practice_risks import FOLLOWUPS
+from .practice_papers import PRACTICE, PROFILE_PAPERS, PROFILE_ADDITIONS, paper_fields, upgrade_plain_paper
 from .records import DocumentFile, ProfileRow, record_activity
 
 
@@ -68,12 +69,12 @@ PROFILES = {
         'Marina Torres Vega', 'Un apellido distinto en la CURP y una copia para cotejarlo.',
         'Durango', 'Durango', '1993-02-14', 'Calle del Taller 12, colonia ficticia Los Arcos',
         (
-            CaseFile('curp-correccion', 'El apellido de Marina', 'El segundo apellido cambia entre dos transcripciones de práctica.',
+            CaseFile('curp-correccion', 'El apellido de Marina', 'El segundo apellido cambia entre el acta y la constancia CURP de práctica.',
                      (('transcripcion-acta.txt', 'Acta de práctica. Nombre asentado: Marina Torres Vega. Fecha de nacimiento: 14 de febrero de 1993.'),
                       ('transcripcion-curp.txt', 'Constancia de práctica. Nombre impreso: Marina Torres Vera. El segundo apellido termina en «ra».')),
                      'Nota para revisar el apellido',
-                     'Solicito orientación para revisar mi segundo apellido. Mi acta dice Vega y la constancia que tengo dice Vera. Adjunto las dos transcripciones para identificar la diferencia.',
-                     (('¿Qué apellido consta en el acta?', 'El segundo apellido transcrito en el acta es Vega.'),
+                     'Solicito orientación para revisar mi segundo apellido. Mi acta dice Vega y la constancia que tengo dice Vera. Adjunto ambos documentos para identificar la diferencia.',
+                     (('¿Qué apellido consta en el acta?', 'El segundo apellido asentado en el acta es Vega.'),
                       ('¿Qué cambia en la constancia?', 'La constancia dice Vera. Cambia la tercera letra del segundo apellido: en el acta es g y en la constancia es r.'))),
             CaseFile('acta-nacimiento', 'Localizar la copia de respaldo', 'Marina organiza sus datos para localizar su registro de nacimiento.',
                      (('ficha-registro.txt', 'Registro de práctica. Nombre: Marina Torres Vega. Lugar de nacimiento: Durango, Durango.'),
@@ -141,7 +142,7 @@ def seed_profile(db, user, profile):
         case = {'id': case_id, 'name': file.title, 'country': 'México', 'region': profile.state,
                 'locality': profile.city, 'date': started.date().isoformat(), 'matter': procedure['matter'],
                 'context': file.context, 'status': 'En revisión' if index == 0 else 'En preparación',
-                'procedure_id': file.procedure}
+                'procedure_id': file.procedure, 'practice_profile_case': True}
 
         def add(kind, data, minute, description):
             db.add(Artifact(id=data['id'], owner_id=user.id, case_id=case_id, kind=kind, data=data))
@@ -150,13 +151,11 @@ def seed_profile(db, user, profile):
 
         add('cases', case, 0, 'Expediente de práctica: ' + file.title)
         documents = []
-        for pos, (name, passage) in enumerate(file.documents, 1):
-            text = 'DOCUMENTO DE PRÁCTICA · DATOS FICTICIOS\n\n' + passage
-            content = text.encode('utf-8')
-            document = {'id': str(uuid4()), 'case_id': case_id, 'name': name, 'text': text, 'size': len(content),
-                        'mime_type': 'text/plain', 'kind': 'other', 'created_at': (started + timedelta(minutes=pos)).isoformat()}
-            add('documents', document, pos, 'Archivo de práctica: ' + name)
-            db.add(DocumentFile(document_id=document['id'], owner_id=user.id, case_id=case_id, mime_type='text/plain', content=content))
+        for pos, (key, passage) in enumerate(file.documents, 1):
+            fields, content = paper_fields(PROFILE_PAPERS[key], passage)
+            document = {'id': str(uuid4()), 'case_id': case_id, **fields, 'created_at': (started + timedelta(minutes=pos)).isoformat()}
+            add('documents', document, pos, 'Archivo de práctica: ' + document['name'])
+            db.add(DocumentFile(document_id=document['id'], owner_id=user.id, case_id=case_id, mime_type=fields['mime_type'], content=content))
             documents.append(document)
 
         text = f'BORRADOR DE PRÁCTICA\n\n{file.draft_text}\n\n{profile.name}'
@@ -218,16 +217,18 @@ def add_case_followup(db, user, file, case, documents, anchor):
                     resource_id=task['id'], created_at=clock)
 
     original = f'BORRADOR DE PRÁCTICA\n\n{file.draft_text}\n\n'
+    legacy_original = original.replace('Adjunto ambos documentos', 'Adjunto las dos transcripciones')
     seed_time = (anchor - timedelta(minutes=1)).isoformat()
     drafts = db.scalars(select(Artifact).where(Artifact.case_id == case_id, Artifact.owner_id == user.id,
                                                Artifact.kind == 'drafts').with_for_update())
     for draft in drafts:
         data = draft.data
+        prefix = legacy_original if data['text'].startswith(legacy_original) else original
         if (data['version'] == 1 and data.get('updated_at') == seed_time and data['title'] == file.draft_title
-                and data['text'] == data['original_text'] and data['text'].startswith(original)):
+                and data['text'] == data['original_text'] and data['text'].startswith(prefix)):
             clock = (anchor + timedelta(minutes=9)).isoformat()
             revised = {**data, 'version': 2, 'updated_at': clock,
-                       'text': data['text'].replace(original, original.rstrip() + '\n' + followup.draft_note + '\n\n', 1)}
+                       'text': data['text'].replace(prefix, original.rstrip() + '\n' + followup.draft_note + '\n\n', 1)}
             draft.data = revised
             db.add(DraftVersion(draft_id=draft.id, version=2, owner_id=user.id, case_id=case_id, data=revised))
             record_activity(db, user.id, 'drafts.updated', 'Borrador de práctica revisado: ' + file.draft_title,
@@ -235,7 +236,7 @@ def add_case_followup(db, user, file, case, documents, anchor):
             break
 
 
-def ensure_practice_history(db, user, profile):
+def ensure_case_followups(db, user, profile):
     """Extend existing copies using their original conversations and surviving source IDs."""
     from .main import Artifact
 
@@ -260,4 +261,54 @@ def ensure_practice_history(db, user, profile):
                           Artifact.case_id == case.id, Artifact.kind == 'documents').with_for_update()).all()
         if len(docs) == len(file.documents):
             add_case_followup(db, user, file, case, docs, datetime.fromisoformat(turn.data['created_at']))
+    return True
+
+
+def ensure_practice_history(db, user, profile):
+    """Upgrade the original two exhibits in place and add one more per surviving seeded dossier."""
+    from .main import Artifact
+
+    changed = ensure_case_followups(db, user, profile)
+    if not claim_history_seed(db, user.id, 'profile-visual-documents-v1'):
+        return changed
+    files = {file.dialogue[0][0]: file for file in profile.cases}
+    turns = db.scalars(select(Artifact).where(Artifact.owner_id == user.id, Artifact.kind == 'consultations',
+                       Artifact.data['question'].as_string().in_(files))).all()
+    upgraded_cases = set()
+    renamed = {}
+    for turn in turns:
+        if not turn.data.get('is_demo_script') or turn.case_id in upgraded_cases:
+            continue
+        case = db.scalar(select(Artifact).where(Artifact.owner_id == user.id, Artifact.kind == 'cases',
+                                               Artifact.id == turn.case_id).with_for_update())
+        if not case:
+            continue
+        upgraded_cases.add(case.id)
+        if not case.data.get('practice_profile_case'):
+            case.data = {**case.data, 'practice_profile_case': True}
+        original = files[turn.data['question']]
+        passages = dict(original.documents)
+        documents = db.scalars(select(Artifact).where(Artifact.owner_id == user.id, Artifact.case_id == case.id,
+                               Artifact.kind == 'documents', Artifact.id.in_(turn.data['input_document_ids'])).with_for_update())
+        for doc in documents:
+            key = doc.data['name']
+            if key in passages:
+                if upgrade_plain_paper(db, doc, PROFILE_PAPERS[key], passages[key], PRACTICE + '\n\n' + passages[key]):
+                    renamed[doc.id] = doc.data['name']
+        paper, passage, note = PROFILE_ADDITIONS[original.documents[0][0]]
+        fields, content = paper_fields(paper, passage, note)
+        identifier = str(uuid4())
+        now = datetime.now(timezone.utc).isoformat()
+        data = {'id': identifier, 'case_id': case.id, **fields, 'created_at': now}
+        db.add(Artifact(id=identifier, owner_id=user.id, case_id=case.id, kind='documents', data=data))
+        db.add(DocumentFile(document_id=identifier, owner_id=user.id, case_id=case.id, mime_type=fields['mime_type'], content=content))
+        record_activity(db, user.id, 'documents.created', 'Archivo de práctica: ' + paper.filename, case.id, resource_id=identifier)
+    if renamed:
+        saved_turns = db.scalars(select(Artifact).where(Artifact.owner_id == user.id, Artifact.case_id.in_(upgraded_cases),
+                                 Artifact.kind == 'consultations').with_for_update())
+        for turn in saved_turns:
+            citations = turn.data.get('citations', [])
+            if turn.data.get('is_demo_script') and any(c.get('document_id') in renamed for c in citations):
+                turn.data = {**turn.data, 'citations': [dict(c, title=renamed[c['document_id']])
+                             if c.get('document_id') in renamed else c for c in citations]}
     return True

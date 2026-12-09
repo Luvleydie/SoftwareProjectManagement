@@ -1,4 +1,5 @@
 import pytest
+import pymupdf
 from fastapi.testclient import TestClient
 
 from app.main import Base, app, attempts, engine
@@ -37,7 +38,10 @@ def test_practice_files_are_private_downloadable_and_opening_preserves_edits():
             assert documents and all(d['procedure_sample'] for d in documents)
             for doc in documents:
                 file_url = f"/api/documents/{doc['id']}/file"
-                assert client.get(file_url).content == doc['text'].encode()
+                download = client.get(file_url)
+                assert download.headers['content-type'] == 'application/pdf' and len(download.content) == doc['size']
+                with pymupdf.open(stream=download.content) as pdf:
+                    assert 'FICTICIO · SIN VALIDEZ OFICIAL' in pdf[0].get_text()
                 assert doc['requirement_id'] in {r['id'] for r in procedure['requirements']}
                 assert other.get(file_url).status_code == 404
             renamed = {**case, 'name': 'Mi práctica revisada', 'procedure_example': False, 'example_profile': {}}
