@@ -5,6 +5,7 @@ import { Modal } from "./components";
 import { analyzeDocument, dateLabel, downloadText } from "./domain";
 import DocumentOriginal, { fileFormat, isPracticeFile } from "./DocumentOriginal";
 import DocumentReviewHistory from "./DocumentReviewHistory";
+import DocumentTextReader from "./DocumentTextReader";
 import ExtractionEditor from "./ExtractionEditor";
 import type { Document } from "./types";
 
@@ -23,7 +24,9 @@ export default function DocumentFileDialog({ document, initialTab = "original", 
   if (canViewOriginal) tabs.unshift(["original", "Vista original"]);
   const findings = activeTab === "findings" ? analyzeDocument(document).filter(group => group.matches.length) : [];
   return <Modal title={document.name} onClose={() => { if (!busy) onClose(); }} wide>
-    <div className="file-metadata"><strong>{format}</strong><span>{dateLabel(document.created_at, true)}</span>{isPracticeFile(document) && <span className="practice-file-mark">Ejemplo ficticio</span>}</div>
+    <div className="file-metadata"><strong>{format}</strong><span>{dateLabel(document.created_at, true)}</span>
+      {document.draft_source && <span>Copia de Borradores · versión {document.draft_source.version}</span>}
+      {isPracticeFile(document) && <span className="practice-file-mark">Ejemplo ficticio</span>}</div>
     <div className="document-tabs viewer-tabs" role="group" aria-label="Vista del documento">
       {tabs.map(([key, label]) => <button type="button" key={key} disabled={busy} aria-pressed={activeTab === key}
         className={activeTab === key ? "selected" : ""} onClick={() => setTab(key)}>{label}</button>)}
@@ -31,7 +34,7 @@ export default function DocumentFileDialog({ document, initialTab = "original", 
     {activeTab === "original" && <DocumentOriginal document={document} />}
     {activeTab === "text" && <>
       {format === "Word" && <p className="small muted">Aquí puedes leer el contenido. Descarga el original para ver su formato en Word.</p>}
-      <pre className="document-text">{document.text || "Este archivo todavía no tiene texto legible."}</pre>
+      <DocumentTextReader text={document.text} />
       {API_MODE && <ExtractionEditor document={document} disabled={busy} onBusy={setBusy} onSaved={onSaved} />}
     </>}
     {activeTab === "findings" && <div className="findings">

@@ -399,6 +399,14 @@ try {
     assert.ok(importedDocument.text.includes('PDF-E2E-2026'));
     const dialog = page.getByRole('dialog', { name: 'contrato-sintetico.pdf' });
     await dialog.locator('.document-text').filter({ hasText: 'PDF-E2E-2026' }).waitFor();
+    const readerSearch = dialog.getByRole('searchbox', { name: 'Buscar en el documento' });
+    await readerSearch.fill('pruéba');
+    await dialog.locator('.document-text mark').filter({ hasText: /^prueba$/i }).waitFor();
+    await dialog.getByRole('button', { name: 'Coincidencia siguiente' }).click();
+    await dialog.getByRole('status').filter({ hasText: /^2 de / }).waitFor();
+    await readerSearch.fill('folio-que-no-existe');
+    await dialog.getByText('Sin coincidencias', { exact: true }).waitFor();
+    await readerSearch.fill('');
     assert.equal(await dialog.getByRole('img').count(), 0);
     assert.equal(await dialog.getByRole('button', { name: 'Volver a escanear' }).count(), 0);
     await dialog.getByRole('button', { name: 'Vista original', exact: true }).click();
@@ -496,7 +504,21 @@ try {
     assert.equal(await editor.inputValue(), original);
     await dialog.getByRole('button', { name: 'Guardar versión', exact: true }).click();
     await dialog.getByText(/Versión 3 ·/).waitFor();
-    await dialog.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+    await editor.fill(original + '\nFolio de compra: [PENDIENTE: folio de compra]');
+    await dialog.getByText('Completar aquí', { exact: true }).click();
+    await dialog.getByLabel('Dato pendiente', { exact: true }).selectOption({ label: 'folio de compra' });
+    await dialog.getByLabel('Escribe el dato para insertarlo').fill('FOL-014');
+    await dialog.getByRole('button', { name: 'Insertar en el escrito' }).click();
+    await dialog.getByRole('button', { name: 'Ya comprobé nombres, fechas y folios' }).click();
+    assert.ok((await editor.inputValue()).includes('Folio de compra: FOL-014'));
+    assert.equal((await editor.inputValue()).includes('[PENDIENTE:'), false);
+    assert.equal(await dialog.getByRole('button', { name: 'Añadir a mis documentos' }).isEnabled(), false);
+    await dialog.getByRole('button', { name: 'Guardar versión', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Añadir a mis documentos' }).click();
+    await dialog.getByRole('button', { name: 'Ver copia en Documentos' }).click();
+    const copy = page.getByRole('dialog', { name: /v4\.txt$/ });
+    await copy.getByText(/Folio de compra: FOL-014/).waitFor();
+    await copy.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
   });
 
   await check('Escritorio y móvil sin desbordamiento horizontal', async () => {
@@ -516,7 +538,8 @@ try {
   await check('Corrección de lectura conservada y citas antiguas descartadas', async () => {
     await page.setViewportSize({ width: 1440, height: 1080 });
     await go('Documentos');
-    await page.locator('.document-row').filter({ hasText: 'contrato-sintetico.pdf' }).getByRole('button', { name: /Abrir|Ver|Revisar/ }).first().click();
+    await page.getByLabel('Filtrar documentos por expediente').selectOption(importedDocument.case_id);
+    await page.locator('.document-row').filter({ hasText: importedDocument.name }).getByRole('button', { name: 'Revisar', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'contrato-sintetico.pdf' });
     await dialog.getByRole('button', { name: 'Texto del documento', exact: true }).click();
     await dialog.getByRole('button', { name: 'Corregir lectura', exact: true }).click();
@@ -554,6 +577,20 @@ try {
     await saveProfile('Titular distinto de mi cuenta');
     referenceProfile = await (await page.request.get(webBase + '/api/profile')).json();
     await go('Documentos');
+    const archiveFilter = page.getByLabel('Filtrar documentos por expediente');
+    const personalDestination = await page.getByLabel('Expediente para el documento').inputValue();
+    const personalFilter = await archiveFilter.inputValue();
+    await page.getByRole('button', { name: 'Ver fotos de ejemplo' }).click();
+    const shelf = page.getByRole('region', { name: 'Documentos de práctica' });
+    await shelf.getByRole('button', { name: 'Nombre y CURP diferentes' }).click();
+    const preview = page.getByRole('dialog', { name: 'Ver foto de ejemplo' });
+    await preview.getByRole('img', { name: 'Foto de ejemplo: Nombre y CURP diferentes' }).evaluate(image => image.decode());
+    await preview.getByRole('combobox', { name: 'Foto de práctica' }).selectOption('expired');
+    await preview.getByRole('img', { name: 'Foto de ejemplo: Vigencia vencida' }).evaluate(image => image.decode());
+    assert.equal(await preview.getByRole('link', { name: 'Descargar foto' }).getAttribute('href'), '/api/examples/photos/expired');
+    await preview.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    assert.equal(await page.getByLabel('Expediente para el documento').inputValue(), personalDestination);
+    assert.equal(await archiveFilter.inputValue(), personalFilter);
     const created = page.waitForResponse(response => response.url().endsWith('/api/examples') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Probar con ejemplos', exact: true }).click();
     const response = await created;
@@ -876,11 +913,35 @@ try {
       assert.ok((await load).ok());
       await page.getByText('Expediente de práctica', { exact: true }).waitFor();
       const report = await review(expected);
+      if (procedure === 'corrección de CURP') {
+        await page.getByText('Probar otra identificación', { exact: true }).click();
+        const select = page.getByLabel('Identificación de ejemplo', { exact: true });
+        for (const [scenario, status] of [['mismatch', 'needs_attention'], ['expired', 'needs_attention'], ['matching', 'ready']]) {
+          await select.selectOption(scenario);
+          const changed = page.waitForResponse(r => r.url().endsWith('/identification') && r.request().method() === 'PUT');
+          await page.getByRole('button', { name: 'Usar esta identificación' }).click();
+          assert.equal((await changed).status(), 200);
+          const result = await review(status);
+          assert.equal(result.items.find(i => i.id === 'identificacion').status, status === 'ready' ? 'ok' : 'issue');
+        }
+        const remove = page.getByRole('button', { name: 'Apartar de la revisión identificacion-vigente.txt' });
+        await remove.click();
+        await review('incomplete');
+        const aside = page.getByRole('button', { name: 'Volver a incluir identificacion-vigente.txt' });
+        if (!(await aside.isVisible())) await page.getByText('Archivos apartados', { exact: false }).first().click();
+        await aside.click();
+        await review('ready');
+      }
       if (procedure === 'copia de acta') {
         const declaration = page.getByRole('group', { name: 'Antes de solicitar la copia' }).getByRole('checkbox');
         assert.equal(await declaration.count(), 3);
         for (const check of await declaration.all()) await check.check();
-        await review('ready');
+        assert.equal(await panel.getByRole('checkbox', { name: /Autorizo/ }).count(), 0);
+        const updated = page.waitForResponse(r => r.url().endsWith('/readiness') && r.request().method() === 'POST');
+        await panel.getByRole('button', { name: 'Actualizar confirmaciones' }).click();
+        const local = await updated;
+        assert.equal(local.request().postDataJSON().consent, false);
+        assert.equal((await local.json()).status, 'ready');
       }
       if (procedure === 'PROFECO') {
         assert.equal(report.items.find(i => i.id === 'solicitud').status, 'missing');
@@ -891,6 +952,18 @@ try {
         });
         assert.equal((await upload).status(), 201);
         await page.getByRole('button', { name: 'relato-de-practica.txt', exact: true }).waitFor();
+        const narrative = await review('needs_attention');
+        assert.equal(narrative.items.find(i => i.id === 'solicitud').status, 'unverified');
+        const exampleLink = await page.getByRole('link', { name: /Descargar solicitud de práctica completada/ }).getAttribute('href');
+        const exampleFile = await page.request.get(new URL(exampleLink, page.url()).href);
+        assert.ok(exampleFile.ok());
+        const formUpload = page.waitForResponse(r => r.url().includes('/api/pipeline/ingest') && r.request().method() === 'POST');
+        await page.getByLabel(/Subir archivo para Formato de solicitud/).setInputFiles({
+          name: 'formato-de-practica.txt', mimeType: 'text/plain',
+          buffer: await exampleFile.body(),
+        });
+        assert.equal((await formUpload).status(), 201);
+        await page.getByRole('button', { name: 'formato-de-practica.txt', exact: true }).waitFor();
         await review('ready');
       }
     }

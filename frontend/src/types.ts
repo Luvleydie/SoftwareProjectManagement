@@ -39,6 +39,8 @@ export interface Document {
   review?: DocumentReview;
   extraction_revision?: number;
   procedure_sample?: boolean;
+  omit_from_procedure?: boolean;
+  draft_source?: { id: string; version: number };
   requirement_id?: string;
   original_extraction?: { text: string; scan: DocumentScan | null };
   correction?: { reason: string; corrected_at: string; revision: number };
@@ -163,6 +165,7 @@ export interface ReadinessReport {
     evidence?: { document_id: string; quote: string }[];
   }[];
   confirmations: string[];
+  confirmations_updated_at?: string;
   next_step: string;
   checked_at: string;
   generation: { provider: string; model: string } | null;

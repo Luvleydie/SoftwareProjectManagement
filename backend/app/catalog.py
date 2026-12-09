@@ -127,6 +127,11 @@ def get_procedure(procedure_id: str) -> dict | None:
     return deepcopy(value) if value else None
 
 
+def has_document_requirement(procedure_id: str | None, requirement_id: str) -> bool:
+    procedure = get_procedure(procedure_id)
+    return bool(procedure and any(item['id'] == requirement_id for item in procedure['requirements']))
+
+
 def procedure_passage(procedure: dict) -> str:
     lines = [procedure['scope'], *procedure.get('preparation', [])]
     for item in procedure['requirements']:

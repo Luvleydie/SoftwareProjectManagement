@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import VectorIndexPanel from "./VectorIndexPanel";
 import CaseTasksPanel from "./CaseTasksPanel";
+import DraftFields from "./DraftFields";
 import { fileFormat, isPracticeFile } from "./DocumentOriginal";
 import ExampleDocuments from "./ExampleDocuments";
+import PhotoExampleShelf from "./PhotoExampleShelf";
 import type { FileTab } from "./DocumentFileDialog";
 import DocumentReviewBadge, { PhotoReceipt, reviewResult, type ReviewGroup } from "./DocumentReviewBadge";
 import {
@@ -353,17 +355,11 @@ export function DocumentsView({
         />
       </div>}
       <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId && doc.case_id === uploadCase) ?? null} onOpen={setOpened} />
-      {API_MODE && <div className="example-entry"><div className="sample-intro"><strong>Documentos de práctica</strong>
-        <span>Prueba una foto correcta, una con datos distintos y una vencida.</span></div>
-        <div className="file-example-tools">
-          <button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button>
-          <button className="text-button" disabled={busy} onClick={onProcedures}>Ver ejemplos por trámite</button>
-          <button className="text-button" disabled={busy} onClick={onChatExamples}>Archivos de ejemplo para el chat</button>
-        </div>
-      </div>}
       {data.cases.length > 0 && <section className="document-register" aria-labelledby="document-register-title">
         <div className="file-shelf-heading"><h2 id="document-register-title">Archivo de documentos</h2>
-          <span>{documents.length} {documents.length === 1 ? "archivo" : "archivos"}</span></div>
+          <div className="file-shelf-links"><span>{documents.length} {documents.length === 1 ? "archivo" : "archivos"}</span>
+            {API_MODE && <button type="button" className="text-button" onClick={() => document.getElementById("practice-photos-title")?.focus()}>Ver fotos de ejemplo</button>}
+          </div></div>
         <div className="view-toolbar">
           <SearchField
             value={search}
@@ -444,12 +440,17 @@ export function DocumentsView({
           />
         )}
       </section>}
+      {API_MODE && <PhotoExampleShelf busy={busy} onPractice={() => setExamples(true)}
+        onProcedures={onProcedures} onChatExamples={onChatExamples} />}
       {uploadCase && <VectorIndexPanel caseId={uploadCase} documents={data.documents} disabled={busy} onBusyChange={setBusy} />}
       {data.cases.length > 0 && <Notice>
         Las fotos se comparan con Mi perfil y otros documentos del expediente. Los avisos necesitan revisión: no acreditan autenticidad ni validez legal.
       </Notice>}
       {photoUpload && <PhotoUpload cases={data.cases} initialCase={uploadCase} initialFile={photoUpload.file} onClose={() => setPhotoUpload(null)} onSaved={async value => { await onRefresh(); chooseUploadCase(value.case_id); setRecentPhotoId(value.id); }} health={health} />}
-      {examples && <ExampleDocuments health={health} onClose={() => setExamples(false)} onChanged={async caseId => { await onRefresh(); setChosenCase(caseId); setCaseFilter(caseId); setSearch(""); setReviewFilter("all"); }} />}
+      {examples && <ExampleDocuments health={health} onClose={() => setExamples(false)} onChanged={async () => {
+        if (uploadCase) setChosenCase(uploadCase);
+        await onRefresh();
+      }} />}
       {opened && <DocumentReviewDialog key={opened.id} document={opened} initialTab={fileTab}
         onClose={() => setOpened(null)} onSaved={async value => { setOpened(value); await onRefresh(); }} health={health} />}
     </>
@@ -457,9 +458,12 @@ export function DocumentsView({
 }
 
 const draftPurposes = [
-  { kind: "Solicitud de aclaración", procedure: "curp-correccion", purpose: "Explica qué dato cambia entre dos documentos y pide que lo revisen.", facts: "¿Qué dice cada documento y en qué dato difieren?", request: "Solicito que revisen mi segundo apellido con los documentos que aporto." },
-  { kind: "Solicitud de seguimiento", procedure: "acta-nacimiento", purpose: "Pide el estado de una solicitud que ya tiene folio o comprobante.", facts: "¿Cuándo hiciste la solicitud y qué indica el último comprobante?", request: "Quisiera conocer el estado de mi solicitud y el siguiente paso." },
-  { kind: "Descripción de hechos para queja", procedure: "queja-profeco", purpose: "Ordena lo que ocurrió en una compra y la solución que pides al proveedor.", facts: "¿Qué se ofreció, qué recibiste y qué muestra tu ticket?", request: "Solicito una aclaración del cobro y una respuesta por escrito." },
+  { kind: "Solicitud de aclaración", procedure: "curp-correccion", purpose: "Explica qué dato cambia entre dos documentos y pide que lo revisen.", facts: "¿Qué dice cada documento y en qué dato difieren?", request: "Solicito que revisen mi segundo apellido con los documentos que aporto.",
+    example: "En mi acta, mi segundo apellido aparece como García. En mi constancia dice Garza. Solicito que cotejen los dos documentos y me indiquen cómo corregir la diferencia." },
+  { kind: "Solicitud de seguimiento", procedure: "acta-nacimiento", purpose: "Pide el estado de una solicitud que ya tiene folio o comprobante.", facts: "¿Cuándo hiciste la solicitud y qué indica el último comprobante?", request: "Quisiera conocer el estado de mi solicitud y el siguiente paso.",
+    example: "El 3 de diciembre pagué la copia de mi acta. Mi comprobante muestra el folio ACT-014 y el portal aún muestra el pago como pendiente. Solicito que revisen el folio y me indiquen cómo descargar la copia." },
+  { kind: "Descripción de hechos para queja", procedure: "queja-profeco", purpose: "Ordena lo que ocurrió en una compra y la solución que pides al proveedor.", facts: "¿Qué se ofreció, qué recibiste y qué muestra tu ticket?", request: "Solicito una aclaración del cobro y una respuesta por escrito.",
+    example: "Casa Fresno anunció una cafetera en $500. Al pagar, el ticket CF-014 registró $650. Pedí la aclaración en la tienda y sigo esperando respuesta. Solicito la devolución de los $150 de diferencia." },
 ];
 
 function suggestedDraft(procedure?: string | null) {
@@ -473,6 +477,8 @@ export function DraftsView({
   onCreateCase,
   onSave,
   onGenerate,
+  onFileVersion,
+  onOpenDocument,
   onDelete,
   notify,
   onHistory,
@@ -484,6 +490,8 @@ export function DraftsView({
   onCreateCase: () => void;
   onSave: (d: Draft) => Promise<Draft>;
   onGenerate: (d: DraftInput) => Promise<Draft>;
+  onFileVersion: (d: Draft) => Promise<PrivateDocument>;
+  onOpenDocument: (document: PrivateDocument) => void;
   onDelete: (d: Draft) => void;
   notify: (s: string) => void;
   onHistory: (id: string) => Promise<Draft[]>;
@@ -508,7 +516,8 @@ export function DraftsView({
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
   const savedText = data.drafts.find(d => d.id === opened?.id)?.text;
   const dirty = !!opened && savedText !== undefined && opened.text !== savedText;
-  const pendingFields = Array.from((opened?.text ?? "").matchAll(/\[PENDIENTE\s*:[^\]]+\]/gi));
+  const pendingFields = Array.from((opened?.text ?? "").matchAll(/\[PENDIENTE\s*:([^\]]+)\]/gi));
+  const filedCopy = opened && data.documents.find(d => d.draft_source?.id === opened.id && d.draft_source.version === opened.version);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"ai" | "template">("template");
@@ -590,6 +599,18 @@ export function DraftsView({
     } catch (e) {
       setError((e as Error).message);
       notify((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function fileVersion() {
+    if (!opened || dirty || busy) return;
+    setError(""); setBusy(true);
+    try {
+      await onFileVersion(opened);
+      notify("Copia guardada en los documentos del expediente.");
+    } catch (e) {
+      setError((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -706,6 +727,10 @@ export function DraftsView({
                 </select>
                 <span className="small muted">{purpose.purpose}</span>
               </label>
+              <details className="draft-writing-example field full">
+                <summary>Ver un ejemplo de este escrito</summary>
+                <p><strong>Ejemplo ficticio</strong> · {purpose.example}</p>
+              </details>
               <label className="field full">
                 Quién escribe y a quién va dirigido
                 <input
@@ -787,10 +812,8 @@ export function DraftsView({
               </button>
             </div>}
           </div>}
-          {pendingFields.length > 0 && <div className="draft-pending">
-            <span>{pendingFields.length} {pendingFields.length === 1 ? "dato por completar" : "datos por completar"}</span>
-            <button type="button" className="text-button" disabled={busy} onClick={selectNextField}>Ir al siguiente dato</button>
-          </div>}
+          <DraftFields text={opened.text} fields={pendingFields} disabled={busy}
+            onChange={text => setOpened({ ...opened, text })} onNext={selectNextField} />
           <label className="field">
             <span>Contenido editable</span>
             <textarea
@@ -803,12 +826,22 @@ export function DraftsView({
             />
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
-          {dirty && <p className="small" role="status">Tienes cambios sin guardar.</p>}
+          {dirty && <p className="small" role="status">Tienes cambios sin guardar. Guarda la versión para añadirla a Documentos.</p>}
           {confirmDiscard && <div className="draft-discard" role="alert">
             <strong>¿Cerrar sin guardar tus cambios?</strong>
             <button className="button secondary" onClick={() => setConfirmDiscard(false)}>Seguir editando</button>
             <button className="text-button" onClick={closeEditor}>Descartar cambios</button>
           </div>}
+          <div className="draft-file-copy">
+            <div><strong>Guardar una copia de apoyo</strong>
+              <p className="small muted">{filedCopy ? "Esta versión ya está en los documentos de tu expediente."
+                : "Conserva esta versión en Documentos para consultarla o adjuntarla a un chat."}</p>
+              {data.cases.find(item => item.id === opened.case_id)?.procedure_id === "queja-profeco" &&
+                <p className="small muted">El relato te ayuda a llenar el formato de PROFECO. Adjunta el formato completo en Trámites.</p>}
+            </div>
+            {filedCopy ? <button type="button" className="text-button" disabled={busy || dirty} onClick={() => onOpenDocument(filedCopy)}>Ver copia en Documentos</button>
+              : <button type="button" className="button secondary" disabled={busy || dirty} onClick={() => void fileVersion()}>Añadir a mis documentos</button>}
+          </div>
           <div className="modal-actions">
             <button
               className="button secondary"

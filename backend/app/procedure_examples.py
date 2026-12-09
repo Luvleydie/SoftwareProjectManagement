@@ -1,12 +1,15 @@
 """Reusable private dossiers with fictional, downloadable documents for the catalogue."""
 from datetime import date, datetime, timezone
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from typing import Literal
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .catalog import get_procedure
-from .main import Artifact, db_session, identity
+from .main import Artifact, db_session, identity, lock_case
 from .records import DocumentFile, record_activity
 
 
@@ -25,6 +28,75 @@ SAMPLES = {
         [('identificacion', 'identification', 'identificacion-vigente.txt', 'Identificación oficial con fotografía. ' + IDENTITY + ' Vigencia hasta el 31 de diciembre de 2099.'),
          ('consumo', 'receipt', 'ticket-de-la-cafetera.txt', 'Ticket CF-014. Tienda ficticia Casa Fresno. Una cafetera Brisa B2. Precio exhibido: $500 MXN. Total cobrado: $650 MXN. Fecha de compra: 8 de diciembre de 2026.')]),
 }
+
+
+class PracticeIdentityChoice(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    scenario: Literal['matching', 'mismatch', 'expired']
+
+
+def practice_identity_pdf(scenario):
+    import pymupdf
+
+    name = 'Ana López Garza' if scenario == 'mismatch' else PROFILE['full_name']
+    expiry = '31 de diciembre de 2020' if scenario == 'expired' else '31 de diciembre de 2099'
+    with pymupdf.open() as pdf:
+        page = pdf.new_page(width=440, height=360)
+        page.draw_rect((0, 0, 440, 54), color=None, fill=(.38, .07, .07))
+        page.insert_text((24, 33), 'DOCUMENTO DE PRÁCTICA · DATOS FICTICIOS', fontsize=13,
+                         fontname='hebo', color=(1, .94, .72))
+        page.insert_text((24, 90), 'Identificación oficial con fotografía', fontsize=21, fontname='hebo')
+        for index, (field, value) in enumerate([
+            ('Nombre', name), ('CURP', PROFILE['curp']), ('Fecha de nacimiento', PROFILE['birth_date']),
+            ('Vigencia hasta', expiry),
+        ]):
+            page.insert_text((24, 132 + 42 * index), field + ':', fontsize=10)
+            page.insert_text((162, 132 + 42 * index), value, fontsize=13, fontname='hebo')
+        page.insert_text((24, 323), 'Ficha de identificación simulada para el ejercicio de CURP. Sin validez oficial.', fontsize=10)
+        return pdf.tobytes(deflate=True), page.get_text(sort=True)
+
+
+@router.put('/curp-correccion/example/{case_id}/identification')
+def choose_practice_identity(case_id: UUID, body: PracticeIdentityChoice, auth=Depends(identity), db=Depends(db_session)):
+    owner_id = auth[0].id
+    case = lock_case(db, str(case_id), owner_id)
+    if not case.data.get('procedure_example') or case.data.get('procedure_id') != 'curp-correccion':
+        raise HTTPException(422, 'Este ejercicio solo está disponible en la práctica de corrección de CURP.')
+    variants = {}
+    for row in db.scalars(select(Artifact).where(Artifact.owner_id == owner_id, Artifact.case_id == case.id,
+                                                 Artifact.kind == 'documents').with_for_update()):
+        if not row.data.get('procedure_sample') or row.data.get('requirement_id') != 'identificacion':
+            continue
+        variant = row.data.get('identity_scenario')
+        if not variant and row.data.get('name') == 'identificacion-vigente.txt':
+            variant = 'matching'  # Original exercise in existing accounts.
+        if variant:
+            variants[variant] = row
+    changed = False
+    for variant, row in variants.items():
+        omit = variant != body.scenario
+        if bool(row.data.get('omit_from_procedure')) != omit:
+            row.data = {**row.data, 'omit_from_procedure': omit}
+            changed = True
+    selected = variants.get(body.scenario)
+    if not selected:
+        content, text = practice_identity_pdf(body.scenario)
+        slug = {'matching': 'vigente', 'mismatch': 'apellido-distinto', 'expired': 'vencida'}[body.scenario]
+        identifier = str(uuid4())
+        data = {'id': identifier, 'case_id': case.id, 'name': f'identificacion-{slug}.pdf',
+                'kind': 'identification', 'procedure_sample': True, 'identity_scenario': body.scenario,
+                'requirement_id': 'identificacion', 'text': text, 'mime_type': 'application/pdf',
+                'size': len(content), 'created_at': datetime.now(timezone.utc).isoformat()}
+        selected = Artifact(id=identifier, owner_id=owner_id, case_id=case.id, kind='documents', data=data)
+        db.add(selected)
+        db.add(DocumentFile(document_id=identifier, owner_id=owner_id, case_id=case.id,
+                            mime_type='application/pdf', content=content))
+        changed = True
+    if changed:
+        record_activity(db, owner_id, 'documents.inclusion', 'Elegiste el archivo de práctica ' + selected.data['name'],
+                        case.id, resource_id=selected.id)
+        db.commit()
+    return {'document_id': selected.id}
 
 
 def existing_example(row, owner_id, slug):
@@ -65,6 +137,8 @@ def open_procedure_example(slug: str, auth=Depends(identity), db=Depends(db_sess
         document = {'id': identifier, 'case_id': case_id, 'name': name, 'kind': kind, 'procedure_sample': True,
                     'requirement_id': req, 'text': text, 'mime_type': 'text/plain', 'size': len(content),
                     'created_at': datetime.now(timezone.utc).isoformat()}
+        if slug == 'curp-correccion' and req == 'identificacion':
+            document['identity_scenario'] = 'matching'
         db.add(Artifact(id=identifier, owner_id=owner_id, case_id=case_id, kind='documents', data=document))
         db.add(DocumentFile(document_id=identifier, owner_id=owner_id, case_id=case_id, mime_type='text/plain', content=content))
         record_activity(db, owner_id, 'documents.created', 'Archivo de práctica: ' + name, case_id, resource_id=identifier)

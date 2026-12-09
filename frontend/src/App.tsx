@@ -224,6 +224,8 @@ export default function App() {
               onCreateCase={w.createCase}
               onSave={w.saveDraft}
               onGenerate={w.generateDraft}
+              onFileVersion={w.fileDraftVersion}
+              onOpenDocument={doc => { w.setCaseFilter(doc.case_id); navigate("documentos", { type: "document", id: doc.id }); }}
               onDelete={w.deleteDraft}
               notify={w.notify}
               onHistory={w.getDraftVersions}

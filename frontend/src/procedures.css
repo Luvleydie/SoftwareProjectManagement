@@ -1,6 +1,31 @@
 .procedure-workbench .procedure-card .try-procedure { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; align-self: center; }
 .procedure-workbench .procedure-card > .button.primary { margin-top: auto; }
 .procedure-workbench .checklist-panel { scroll-margin-top: 1rem; }
+.current-procedure-guide { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem 1rem; padding-block: .75rem; }
+.current-procedure-guide > div { display: grid; gap: .2rem; }
+.current-procedure-guide small { color: #665440; }
+.current-procedure-guide > small { flex-basis: 100%; }
+.current-procedure-guide .button { min-height: 36px; }
+.preparation-summary { margin-block: 1.2rem; border: 1px solid #c8b58c; border-radius: 3px; background: #fffaf0; }
+.preparation-count { display: flex; flex-wrap: wrap; align-items: center; column-gap: .55rem; row-gap: .75rem; padding: .85rem 1rem; border-bottom: 1px solid #e5d8bd; }
+.preparation-count > svg { flex: none; color: #8a2525; }
+.preparation-count > strong { flex: 1 1 9rem; min-width: 0; }
+.preparation-count progress { width: 7rem; max-width: 100%; height: .45rem; margin-left: auto; appearance: none; border: 0; border-radius: 3px; background: #e6dac2; color: #815015; overflow: hidden; }
+.preparation-count progress::-webkit-progress-bar { background: #e6dac2; }
+.preparation-count progress::-webkit-progress-value { background: #815015; }
+.preparation-count progress::-moz-progress-bar { background: #815015; }
+.preparation-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; padding: .65rem 1rem; }
+.preparation-next p { flex: 1 1 17rem; margin: 0; }
+.preparation-next .text-button { display: inline-flex; align-items: center; gap: .3rem; min-height: 32px; }
+.procedure-file-row { width: 100%; display: flex; flex-wrap: wrap; gap: .15rem .75rem; align-items: baseline; }
+.procedure-file-row .file-reassign { color: #675643; font-size: .82rem; text-decoration: underline; min-height: 29px; }
+.procedure-file-row .text-button { max-width: 100%; overflow-wrap: anywhere; }
+.procedure-aside { margin-top: .9rem; padding: .7rem 1rem; border: 1px dashed #b9a98c; }
+.procedure-aside h3 { font-size: 1rem; margin: 0; }
+.procedure-aside p { margin: .25rem 0; }
+.procedure-optional-title { display: flex; align-items: center; gap: .65rem; margin-top: 1.1rem; color: #61523b; font-weight: 700; font-size: .87rem; }
+.procedure-optional-title::after { content: ""; height: 1px; flex: 1; background: #d8c8aa; }
+.procedure-workbench .checklist-item:focus, .procedure-review:focus { outline: 2px solid #93501a; outline-offset: 3px; }
 .procedure-workbench .checklist-item { gap: 1rem; align-items: flex-start; }
 .procedure-file-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
 .procedure-file-actions .button { min-height: 38px; white-space: nowrap; }
@@ -28,10 +53,17 @@
 .procedure-official { margin-block: 1.3rem; }
 .procedure-official summary, .procedure-evidence summary { color: #7e1c20; cursor: pointer; font-weight: 650; }
 .procedure-evidence { margin-top: .4rem; }
+.practice-identities { margin-block: .6rem; max-width: 29rem; }
+.practice-identities summary { width: fit-content; color: #7e1c20; cursor: pointer; font-weight: 650; }
+.practice-identities .field { margin-block: .5rem; }
+.draft-next-step > a { display: inline-flex; align-items: center; gap: .3rem; }
 .procedure-evidence blockquote { margin: .6rem 0; padding-left: .8rem; border-left: 2px solid #b89142; overflow-wrap: anywhere; }
 .procedure-evidence cite { display: block; color: #645440; font-size: .86em; }
 @media (max-width: 760px) {
   .procedure-workbench .checklist-item { flex-direction: column; }
   .procedure-workbench .checklist-item-main { flex-basis: auto; }
   .procedure-file-actions { justify-content: flex-start; }
+}
+@media (max-width: 480px) {
+  .preparation-count progress { width: 100%; }
 }

@@ -58,9 +58,24 @@
 .file-shelf-heading h2 { margin: 0 0 12px; font: 700 30px/1.15 var(--display); }
 .file-shelf-heading span { color: #685a4f; font-size: 14px; }
 .file-example-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-.example-entry .sample-intro strong, .example-entry .sample-intro span { display: block; }
-.example-entry .sample-intro span { color: #66553a; font-size: 13px; margin-top: 2px; }
+.file-shelf-links { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.sample-shelf { margin: 24px 0; padding: 18px; background: #fffaf0; border: 1px solid #d8cbb4; border-top: 3px solid #952724; }
+.sample-shelf .file-shelf-heading h2 { margin-bottom: 5px; }
+.sample-shelf p { margin: 0 0 14px; }
+.sample-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+.sample-photos button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 6px; border: 1px solid #d8cbb4; background: #fffdf8; color: #402820; border-radius: 4px; }
+.sample-photos button:hover { border-color: #a73a2f; background: #fff4d4; }
+.sample-photos img { width: clamp(48px, 5vw, 78px); height: auto; border: 1px solid #d5cbb6; }
+.file-search-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 6px 8px; background: #f3ecdd; border: 1px solid #d9ceb6; border-radius: 4px 4px 0 0; }
+.file-search-tools label { display: flex; align-items: center; gap: 6px; flex: 1 1 180px; min-width: 0; }
+.file-search-tools input { flex: 1; min-width: 0; width: 100%; }
+.file-search-tools [role="status"] { font-size: 14px; }
+.searchable-reading .document-text { margin-top: 0; border-top: 0; border-radius: 0 0 4px 4px; }
+.searchable-reading mark { background: #fbd457; color: #2f201c; }
 @media (max-width: 640px) {
   .document-register .document-row .document-title { min-width: 0; flex: 1 1 65%; }
   .review-layout .original-viewport { max-height: 38vh; }
+  .sample-photos button { flex-direction: column; align-items: flex-start; }
+  .sample-photos strong { font-size: 13px; }
+  .file-shelf-heading { flex-wrap: wrap; }
 }

@@ -79,6 +79,33 @@ def codes(review):
     return {item['code'] for item in review['issues']}
 
 
+def test_attaching_photo_to_requirement_and_setting_it_aside_preserves_the_file(monkeypatch):
+    with TestClient(app) as client, TestClient(app) as other:
+        headers = account(client)
+        case = create_case(client, headers, 'queja-profeco')
+        other_case = create_case(client, headers, 'curp-correccion')
+        other_headers = account(other, 'Sol')
+        use_scan(monkeypatch, kind='other')
+        assert upload(client, headers, case, kind='other', requirement_id='desconocido').status_code == 422
+        response = upload(client, headers, case, kind='other', requirement_id='solicitud')
+        assert response.status_code == 201, response.text
+        doc = response.json()
+        assert doc['requirement_id'] == 'solicitud'
+        base = f"/api/cases/{case['id']}"
+        path = f"{base}/documents/{doc['id']}/inclusion"
+        assert other.put(path, headers=other_headers, json={'included': False}).status_code == 404
+        assert client.put(path.replace(case['id'], other_case['id']), headers=headers, json={'included': False}).status_code == 404
+        original = client.get(f"/api/documents/{doc['id']}/file").content
+        for included in [False, False, True]:
+            assert client.put(path, headers=headers, json={'included': included}).json() == {'included': included}
+            requirements = client.get(base + '/checklist').json()['items']
+            form = next(i for i in requirements if i['id'] == 'solicitud')
+            assert (doc['id'] in form['document_ids']) == included
+            assert client.get(f"/api/documents/{doc['id']}/file").content == original
+        changes = [e for e in client.get('/api/history').json() if e['action'] == 'documents.inclusion']
+        assert len(changes) == 2
+
+
 def test_pdf_preview_paginates_the_original_only_for_its_owner():
     import pymupdf
 

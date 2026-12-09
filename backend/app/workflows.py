@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from .ai import AIError
-from .catalog import PROCEDURES, LEGAL_SOURCES, get_procedure
+from .catalog import PROCEDURES, LEGAL_SOURCES, get_procedure, has_document_requirement
 from .document_review import DocumentKind, sanitize_image, scan_image, compare_document, is_sample
 from .activity import Category, account_history
 from .records import ProfileRow, DocumentFile, DocumentReviewRow, record_activity
@@ -49,12 +49,18 @@ class ScanInput(BaseModel):
     case_id: UUID
     name: str = Field(min_length=1, max_length=255)
     kind: DocumentKind
+    requirement_id: str | None = Field(default=None, min_length=1, max_length=64)
     image_data: str = Field(min_length=1, max_length=8_500_000)
     consent: bool = False
 
 
 class ConsentInput(BaseModel):
     consent: bool = False
+
+
+class ProcedureInclusion(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    included: bool
 
 
 class ExtractionFields(BaseModel):
@@ -229,15 +235,21 @@ def scan_document(body: ScanInput, auth=Depends(identity), db=Depends(db_session
         raise HTTPException(422, 'Autoriza el envío de esta foto al proveedor de IA antes de analizarla.')
     if any(c in body.name for c in ('/', '\\', '\r', '\n', '\x00')):
         raise HTTPException(422, 'El nombre del archivo no es válido.')
-    owned(db, str(body.case_id), auth[0].id, 'cases')
+    case = owned(db, str(body.case_id), auth[0].id, 'cases')
+    if body.requirement_id and not has_document_requirement(case.data.get('procedure_id'), body.requirement_id):
+        raise HTTPException(422, 'El requisito no pertenece al trámite seleccionado.')
     owner_id, token_hash = auth[0].id, auth[1].token_hash
     image_bytes, mime_type = sanitize_image(body.image_data)
     db.rollback()
     result = perform_scan(image_bytes, mime_type)
     user = validate_publication(db, owner_id, token_hash, str(body.case_id), [])
+    if body.requirement_id and not has_document_requirement(owned(db, str(body.case_id), owner_id, 'cases').data.get('procedure_id'), body.requirement_id):
+        raise HTTPException(409, 'El trámite cambió mientras se leía la foto. Selecciona el requisito de nuevo.')
     document = {'id': str(uuid4()), 'case_id': str(body.case_id), 'name': body.name,
                 'size': len(image_bytes), 'mime_type': mime_type, 'kind': body.kind,
                 'created_at': datetime.now(timezone.utc).isoformat(), **result}
+    if body.requirement_id:
+        document['requirement_id'] = body.requirement_id
     refresh_case_reviews(db, user, str(body.case_id), replacement=document)
     record_document_review(db, owner_id, document, 'scan')
     db.add(DocumentFile(document_id=document['id'], owner_id=owner_id, case_id=str(body.case_id), mime_type=mime_type, content=image_bytes))
@@ -300,7 +312,7 @@ def reanalyze(document_id: UUID, body: ConsentInput, auth=Depends(identity), db=
     # Failed retry retains the previous successful extraction and flags the error.
     if result['scan'] is None and (snapshot.get('scan') or snapshot.get('correction')):
         result = {'scan_error': result['scan_error']}
-    data = {**snapshot, **result}
+    data = {**owned(db, str(document_id), owner_id, 'documents').data, **result}
     if result.get('scan'):
         data['extraction_revision'] = snapshot.get('extraction_revision', 0) + 1
         data.pop('correction', None)
@@ -364,13 +376,35 @@ def check_document(document_id: UUID, auth=Depends(identity), db=Depends(db_sess
     return save_artifact(db, data, auth[0], 'documents')
 
 
+@router.put('/cases/{case_id}/documents/{document_id}/inclusion')
+def set_procedure_document_inclusion(case_id: UUID, document_id: UUID, body: ProcedureInclusion,
+                                     auth=Depends(identity), db=Depends(db_session)):
+    owner_id = auth[0].id
+    case = lock_case(db, str(case_id), owner_id)
+    if not get_procedure(case.data.get('procedure_id')):
+        raise HTTPException(422, 'El expediente debe corresponder a un trámite del catálogo.')
+    document = db.scalar(select(Artifact).where(
+        Artifact.id == str(document_id), Artifact.case_id == case.id, Artifact.owner_id == owner_id,
+        Artifact.kind == 'documents').with_for_update().execution_options(populate_existing=True))
+    if not document:
+        raise HTTPException(404, 'Documento no disponible en este expediente.')
+    omitted = not body.included
+    if bool(document.data.get('omit_from_procedure')) != omitted:
+        document.data = {**document.data, 'omit_from_procedure': omitted}
+        action = 'Apartaste un archivo de la revisión.' if omitted else 'Volviste a incluir un archivo en la revisión.'
+        record_activity(db, owner_id, 'documents.inclusion', action, case.id, resource_id=document.id)
+        db.commit()
+    return {'included': body.included}
+
+
 @router.get('/cases/{case_id}/checklist')
 def checklist(case_id: UUID, auth=Depends(identity), db=Depends(db_session)):
     case = owned(db, str(case_id), auth[0].id, 'cases')
     procedure = get_procedure(case.data.get('procedure_id'))
     documents = document_peers(db, auth[0].id, str(case_id))
     practice = bool(case.data.get('procedure_example') or auth[0].password_hash.startswith('!practice:'))
-    documents = [d for d in documents if not d.get('example') and (practice or not is_sample(d))]
+    documents = [d for d in documents if not d.get('omit_from_procedure') and not d.get('draft_source')
+                 and not d.get('example') and (practice or not is_sample(d))]
     data = case.data.get('example_profile') if case.data.get('procedure_example') else profile_data(db, auth[0])
     items = []
     for requirement in (procedure or {}).get('requirements', []):

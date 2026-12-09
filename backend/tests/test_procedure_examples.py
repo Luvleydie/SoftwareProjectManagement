@@ -63,3 +63,32 @@ def test_ingested_requirement_is_scoped_to_catalog_and_is_only_a_hint():
         doc = result.json()['workspace_document']
         assert doc['requirement_id'] == 'identificacion' and doc['kind'] == 'other'
         assert 'scan' not in doc and 'procedure_sample' not in doc
+
+
+def test_switching_practice_identity_preserves_originals_and_uses_only_one_sample():
+    import pymupdf
+    with TestClient(app) as client, TestClient(app) as other:
+        headers = register(client, 'muestras')
+        other_headers = register(other, 'otra-cuenta')
+        case = client.post('/api/procedures/curp-correccion/example', headers=headers).json()['case_id']
+        unrelated = client.post('/api/procedures/queja-profeco/example', headers=headers).json()['case_id']
+        path = f'/api/procedures/curp-correccion/example/{case}/identification'
+        assert other.put(path, headers=other_headers, json={'scenario':'expired'}).status_code == 404
+        assert client.put(path.replace(case, unrelated), headers=headers, json={'scenario':'expired'}).status_code == 422
+        ids = {}
+        for scenario in ('matching', 'mismatch', 'expired', 'matching', 'mismatch'):
+            response = client.put(path, headers=headers, json={'scenario': scenario})
+            assert response.status_code == 200, response.text
+            doc_id = response.json()['document_id']
+            assert ids.setdefault(scenario, doc_id) == doc_id
+            documents = [d for d in client.get('/api/workspace').json()['documents']
+                         if d['case_id'] == case and d.get('requirement_id') == 'identificacion']
+            assert [d['id'] for d in documents if not d.get('omit_from_procedure')] == [doc_id]
+            assert set(ids.values()) <= {d['id'] for d in documents}
+            if scenario != 'matching':
+                data = client.get(f'/api/documents/{doc_id}/file')
+                assert data.headers['content-type'] == 'application/pdf'
+                with pymupdf.open(stream=data.content, filetype='pdf') as pdf:
+                    text = pdf[0].get_text()
+                    assert 'DATOS FICTICIOS' in text
+                    assert ('Garza' if scenario == 'mismatch' else '2020') in text

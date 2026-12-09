@@ -296,6 +296,39 @@ def test_authentication_rate_limit():
         assert response.headers['Retry-After'] == '60'
 
 
+def test_draft_copies_preserve_versions_and_cannot_satisfy_procedure_requirements():
+    with TestClient(app) as a, TestClient(app) as b:
+        ah, bh = account(a), account(b, 'Beto')
+        case = create_case(a, ah, procedure_id='queja-profeco')
+        draft = {'id': str(uuid4()), 'case_id': case['id'], 'kind': 'Relato', 'title': 'Queja: compra/servicio',
+                 'text': 'Mi relato inicial.', 'original_text': 'Mi relato inicial.', 'version': 1,
+                 'updated_at': '2026-12-08T00:00:00Z'}
+        url = f'/api/drafts/{draft["id"]}'
+        assert a.put(url, json=draft, headers=ah).status_code == 200
+        assert a.put(url, json={**draft, 'version': 2, 'text': 'Solicito la devolución de $150.'}, headers=ah).status_code == 200
+        archive = f'{url}/versions/1/document'
+        assert b.put(archive, headers=bh).status_code == 404
+        assert a.put(archive).status_code == 403
+        assert a.put(f'{url}/versions/3/document', headers=ah).status_code == 404
+        first = a.put(archive, headers=ah).json()
+        assert first['draft_source'] == {'id': draft['id'], 'version': 1}
+        assert first['text'] == draft['text'] and first['case_id'] == case['id']
+        assert '/' not in first['name'] and ':' not in first['name']
+        assert a.put(archive, headers=ah).json() == first
+        second = a.put(f'{url}/versions/2/document', headers=ah).json()
+        assert second['id'] != first['id']
+        assert a.get(f'/api/documents/{second["id"]}/file').content == second['text'].encode('utf-8')
+        assert b.get(f'/api/documents/{first["id"]}/file').status_code == 404
+        events = a.get('/api/history', params={'category': 'document'}).json()
+        assert sorted(e['target']['id'] for e in events) == sorted([first['id'], second['id']])
+        report = a.post(f'/api/cases/{case["id"]}/readiness', json={'consent': False}, headers=ah).json()
+        assert report['status'] == 'incomplete' and report['generation'] is None
+        assert report['excluded_samples'] == 0
+        assert a.delete(url, headers=ah).status_code == 204
+        assert a.get(f'/api/documents/{first["id"]}/file').content == draft['text'].encode('utf-8')
+        assert len(a.get('/api/workspace').json()['documents']) == 2
+
+
 def test_template_history_restore_conflict_and_private_access(monkeypatch):
     from app import legal
     from app.main import DraftVersion, SessionLocal

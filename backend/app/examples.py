@@ -1,10 +1,11 @@
 """Private practice documents. Creation never calls AI or invents an extraction."""
 import io
 from datetime import date, datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
 from PIL import Image, ImageDraw, ImageFont
 from sqlalchemy import select
@@ -47,6 +48,7 @@ def font(size, bold=False):
     return ImageFont.load_default(size=size)
 
 
+@lru_cache(maxsize=len(EXAMPLES))
 def make_example_image(scenario):
     fields = example_fields(scenario)
     image = Image.new('RGB', (1600, 1000), '#fffdf1')
@@ -63,6 +65,13 @@ def make_example_image(scenario):
     output = io.BytesIO()
     image.save(output, format='JPEG', quality=95)
     return output.getvalue()
+
+
+@router.get('/examples/photos/{scenario}')
+def preview_example_photo(scenario: str):
+    if not any(item['scenario'] == scenario for item in EXAMPLES):
+        raise HTTPException(404, 'Foto de práctica desconocida.')
+    return Response(make_example_image(scenario), media_type='image/jpeg')
 
 
 @router.post('/examples')

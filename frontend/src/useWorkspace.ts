@@ -201,6 +201,19 @@ export function useWorkspace() {
   async function saveDocument(value: Document) {
     rememberDocument(API_MODE ? await api.saveDocument(value) : value);
   }
+  async function fileDraftVersion(draft: Draft) {
+    if (!API_MODE) {
+      const existing = data.documents.find(d => d.draft_source?.id === draft.id && d.draft_source.version === draft.version);
+      if (existing) return existing;
+    }
+    const saved: Document = API_MODE ? await api.fileDraftVersion(draft.id, draft.version) : {
+      id: id(), case_id: draft.case_id, name: `${draft.title} · v${draft.version}.txt`,
+      text: draft.text, size: new Blob([draft.text]).size, mime_type: "text/plain", kind: "other",
+      created_at: new Date().toISOString(), draft_source: { id: draft.id, version: draft.version },
+    };
+    rememberDocument(saved);
+    return saved;
+  }
   async function saveDraft(value: Draft) {
     const saved = API_MODE ? await api.saveDraft(value) : value;
     rememberDraft(saved);
@@ -365,6 +378,7 @@ export function useWorkspace() {
     saveDocument,
     rememberDocument,
     saveDraft,
+    fileDraftVersion,
     getDraftVersions: (draftId: string) => API_MODE ? api.draftVersions(draftId) : Promise.resolve(demoVersions.current[draftId] ?? []),
     generateDraft,
     submitQuery,

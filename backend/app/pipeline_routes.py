@@ -103,9 +103,8 @@ async def ingest_content(content, name, case_id, source_version_id, request, db,
     from .records import DocumentFile, record_activity
     case = owned(db, str(case_id), user.id, 'cases') if case_id else None
     if requirement_id:
-        from .catalog import get_procedure
-        procedure = get_procedure(case.data.get('procedure_id')) if case else None
-        if not procedure or requirement_id not in {item['id'] for item in procedure['requirements']}:
+        from .catalog import has_document_requirement
+        if not case or not has_document_requirement(case.data.get('procedure_id'), requirement_id):
             raise HTTPException(422, 'El requisito no pertenece al trámite seleccionado.')
     owner_id, token_hash = user.id, identity(request, db)[1].token_hash
 
@@ -148,6 +147,8 @@ async def ingest_content(content, name, case_id, source_version_id, request, db,
     # Publish all representations in one transaction after checking the session
     # and case again; parsing does not keep a MySQL transaction open.
     user = validate_publication(db, owner_id, token_hash, str(case_id) if case_id else '', [])
+    if requirement_id and not has_document_requirement(owned(db, str(case_id), owner_id, 'cases').data.get('procedure_id'), requirement_id):
+        raise HTTPException(409, 'El trámite cambió mientras se procesaba el archivo. Selecciona de nuevo el requisito.')
     identifier, now = str(uuid4()), datetime.now(timezone.utc)
     markdown = result.get('markdown', '')
     if not markdown.strip() or len(markdown.encode('utf-8')) > 2 * 1024 * 1024:

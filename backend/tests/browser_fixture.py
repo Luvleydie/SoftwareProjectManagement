@@ -65,11 +65,16 @@ def main():
         if schema is procedure_readiness.ProcedureAssessment:
             findings = []
             for requirement in data['requirements']:
-                doc = next((d for d in data['documents'] if d['evidence_text'].strip()
+                sources = data['documents']
+                if requirement['id'] == 'solicitud':
+                    sources = sorted(sources, key=lambda d: 'FF-PROFECO-2025-002' not in d['evidence_text'])
+                doc = next((d for d in sources if d['evidence_text'].strip()
                             and (d['requirement_id'] == requirement['id'] or
                                  (d['kind'] != 'other' and d['kind'] in requirement['accepted_kinds']))), None)
-                evidence = [{'document_id': doc['id'], 'quote': doc['evidence_text'].strip().splitlines()[-1][:150]}] if doc else []
-                findings.append({'requirement_id': requirement['id'], 'status': 'ok' if doc else 'missing',
+                evidence = [{'document_id': doc['id'], 'quote': doc['evidence_text'].splitlines()[-1].split(']')[0].lstrip('[')}] if doc else []
+                mismatched_id = doc and requirement['id'] == 'identificacion' and any(
+                    field in doc['evidence_text'] for field in ('Ana López Garza', 'diciembre de 2020'))
+                findings.append({'requirement_id': requirement['id'], 'status': 'issue' if mismatched_id else 'ok' if doc else 'missing',
                                  'detail': 'Contenido leído en el documento de prueba.' if doc else 'Falta el documento del requisito.',
                                  'evidence': evidence})
             value = {'items': findings}

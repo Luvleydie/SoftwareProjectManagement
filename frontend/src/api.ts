@@ -69,8 +69,14 @@ export const api = {
   openProcedureExample: (slug: string) => request<{ case_id: string; created: boolean }>(
     `/procedures/${encodeURIComponent(slug)}/example`, { method: "POST" }),
   readiness: (caseId: string) => request<ReadinessReport | null>(`/cases/${encodeURIComponent(caseId)}/readiness`),
-  reviewReadiness: (caseId: string, confirmations: string[], consent: boolean) => request<ReadinessReport>(
-    `/cases/${encodeURIComponent(caseId)}/readiness`, { method: "POST", body: JSON.stringify({ consent, confirmations }) }),
+  setProcedureDocumentIncluded: (caseId: string, documentId: string, included: boolean) =>
+    request<{ included: boolean }>(`/cases/${encodeURIComponent(caseId)}/documents/${encodeURIComponent(documentId)}/inclusion`,
+      { method: "PUT", body: JSON.stringify({ included }) }),
+  choosePracticeIdentity: (caseId: string, scenario: string) =>
+    request<{ document_id: string }>(`/procedures/curp-correccion/example/${encodeURIComponent(caseId)}/identification`,
+      { method: "PUT", body: JSON.stringify({ scenario }) }),
+  reviewReadiness: (caseId: string, confirmations: string[], consent: boolean, confirmationsOnly = false) => request<ReadinessReport>(
+    `/cases/${encodeURIComponent(caseId)}/readiness`, { method: "POST", body: JSON.stringify({ consent, confirmations, confirmations_only: confirmationsOnly }) }),
   legalSources: () => request<OfficialSource[]>("/legal-sources"),
   profile: () => request<Profile>("/profile"),
   saveProfile: (value: Profile) => request<Profile>("/profile", { method: "PUT", body: JSON.stringify(value) }),
@@ -86,7 +92,7 @@ export const api = {
   prepareVectorIndex: (caseId: string) => request<VectorIndexStatus>(`/cases/${encodeURIComponent(caseId)}/vector-index`, {
     method: "POST", body: JSON.stringify({ consent: true }),
   }),
-  scanDocument: (value: {case_id: string; name: string; kind: string; image_data: string; consent: boolean}) => request<Document>("/documents/scan", { method: "POST", body: JSON.stringify(value) }),
+  scanDocument: (value: {case_id: string; name: string; kind: string; image_data: string; consent: boolean; requirement_id?: string}) => request<Document>("/documents/scan", { method: "POST", body: JSON.stringify(value) }),
   reanalyzeDocument: (documentId: string) => request<Document>(`/documents/${documentId}/reanalyze`, { method: "POST", body: JSON.stringify({consent: true}) }),
   checkDocument: (documentId: string) => request<Document>(`/documents/${documentId}/check`, { method: "POST" }),
   correctExtraction: (documentId: string, value: { expected_revision: number; text: string; reason: string; fields?: ExtractionFields }) => request<Document>(`/documents/${documentId}/extraction`, { method: "PATCH", body: JSON.stringify(value) }),
@@ -167,6 +173,8 @@ export const api = {
       body: JSON.stringify(value),
     }),
   draftVersions: (draftId: string) => request<Draft[]>(`/drafts/${draftId}/versions`),
+  fileDraftVersion: (draftId: string, version: number) =>
+    request<Document>(`/drafts/${draftId}/versions/${version}/document`, { method: "PUT" }),
   deleteDraft: (draftId: string) =>
     request<void>(`/drafts/${draftId}`, { method: "DELETE" }),
 };

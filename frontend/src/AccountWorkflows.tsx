@@ -8,6 +8,7 @@ import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import ExtractionEditor from "./ExtractionEditor";
 import DocumentReviewHistory from "./DocumentReviewHistory";
 import DocumentOriginal from "./DocumentOriginal";
+import DocumentTextReader from "./DocumentTextReader";
 import DocumentFileDialog, { type FileTab } from "./DocumentFileDialog";
 import { ReviewStamp } from "./DocumentReviewBadge";
 
@@ -37,8 +38,8 @@ async function preparePhoto(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(source); }
 }
 
-export function PhotoUpload({ cases, initialCase = "", initialKind = "identification", initialFile, onClose, onSaved, health }: {
-  cases: Case[]; initialCase?: string; initialKind?: string; initialFile?: File; onClose: () => void; onSaved: (document: PrivateDocument) => Promise<void>; health: ServiceHealth | null;
+export function PhotoUpload({ cases, initialCase = "", initialKind = "identification", initialFile, requirementId, onClose, onSaved, health }: {
+  cases: Case[]; initialCase?: string; initialKind?: string; initialFile?: File; requirementId?: string; onClose: () => void; onSaved: (document: PrivateDocument) => Promise<void>; health: ServiceHealth | null;
 }) {
   const [caseId, setCaseId] = useState(initialCase || cases[0]?.id || "");
   const [kind, setKind] = useState(initialKind);
@@ -91,7 +92,7 @@ export function PhotoUpload({ cases, initialCase = "", initialKind = "identifica
     <form onSubmit={async e => {
       e.preventDefault(); if (!photo || !consent || !caseId || busy || !providerReady) return;
       setBusy(true); setError("");
-      try { const saved = await api.scanDocument({ case_id: caseId, kind, name, image_data: photo, consent }); await showSaved(saved); }
+      try { const saved = await api.scanDocument({ case_id: caseId, kind, name, image_data: photo, consent, requirement_id: requirementId }); await showSaved(saved); }
       catch (e) { setError((e as Error).message); }
       finally { setBusy(false); }
     }}>
@@ -159,7 +160,7 @@ export function DocumentReviewDialog({ document, initialTab, onClose, onSaved, h
       </div>
     </div>
     <ul className="review-issues">{value.review?.issues.map(issue => <li key={issue.code} className={issue.severity}>{issue.severity === "warning" ? <FileWarning size={18} /> : <FileCheck2 size={18} />}<span>{issue.message}</span></li>)}</ul>
-    {value.text && <details className="transcription"><summary>Ver transcripción de la foto</summary><pre className="document-text">{value.text}</pre></details>}
+    {value.text && <details className="transcription"><summary>Ver transcripción de la foto</summary><DocumentTextReader text={value.text} /></details>}
     <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={acceptReview} />
     <DocumentReviewHistory document={value} />
     {providerReady ? <label className="consent-field"><input disabled={busy} type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Autorizo volver a enviar esta foto a {aiProviderLabel(provider)} en la nube para intentar una nueva lectura.</span></label> : <p role="status" className="small muted">Comprueba la conexión en Configuración para identificar el proveedor que recibirá la foto.</p>}

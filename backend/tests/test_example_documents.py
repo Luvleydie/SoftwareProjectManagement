@@ -6,9 +6,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import select
 
+from app.main import Artifact, Base, SessionLocal, app, attempts, engine
 from app import examples, workflows
 from app.ai import AIError
-from app.main import Artifact, Base, SessionLocal, app, attempts, engine
 from app.records import DocumentFile, DocumentReviewRow
 from test_documents_workflow import account, codes, extracted, profile
 
@@ -39,6 +39,19 @@ def fake_vision(monkeypatch):
             'provider': 'test-fixture', 'model': 'mock-no-network', 'generated_at': '2026-12-01T00:00:00Z'}
     monkeypatch.setattr(workflows, 'scan_image', scan)
     return calls
+
+
+def test_read_only_photo_samples_do_not_create_personal_records(monkeypatch):
+    calls = fake_vision(monkeypatch)
+    with TestClient(app) as client:
+        for example in examples.EXAMPLES:
+            sample = client.get('/api/examples/photos/' + example['scenario'])
+            assert sample.status_code == 200 and sample.headers['content-type'] == 'image/jpeg'
+            assert sample.content == examples.make_example_image(example['scenario'])
+        assert client.get('/api/examples/photos/otro').status_code == 404
+        with SessionLocal() as db:
+            assert db.scalar(select(Artifact.id).limit(1)) is None
+    assert not calls
 
 
 def test_examples_require_auth_csrf_and_preserve_real_profile(monkeypatch):

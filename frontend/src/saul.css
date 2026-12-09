@@ -626,3 +626,13 @@ blockquote { background: #fcf5e4; border-left-color: #bd963b; }
   margin: .8rem 0; padding: .65rem .9rem; border-inline-start: 3px solid #b18013; background: #fff4cc;
 }
 .draft-pending .text-button { margin-inline-start: auto; }
+.draft-writing-example summary, .draft-fields summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.draft-writing-example p { margin: .5rem 0 0; max-width: 60ch; line-height: 1.5; }
+.draft-fields { margin: .85rem 0; padding: .7rem .9rem; border-left: 3px solid #b18013; background: #fff4cc; }
+.draft-fields .draft-pending { margin: 0; padding: 0; border: 0; }
+.draft-fields details { margin-top: .35rem; }
+.draft-fill-form { display: grid; gap: .6rem; margin-top: .7rem; }
+.draft-fill-form select { min-width: 0; max-width: 100%; }
+.draft-fill-form button { justify-self: start; }
+.draft-file-copy { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; padding: .8rem 0; border-top: 1px solid var(--line); }
+.draft-file-copy p { margin: .25rem 0 0; max-width: 62ch; }

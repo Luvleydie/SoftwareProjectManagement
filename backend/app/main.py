@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 from threading import Lock
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -227,6 +227,8 @@ def save_artifact(db: Session, data: dict, user: UserRow, kind: str):
     labels = {'cases': 'Expediente', 'documents': 'Documento', 'consultations': 'Consulta', 'drafts': 'Borrador'}
     if kind == 'consultations':
         description = 'Revisión de riesgos guardada.' if 'risk_findings' in data else 'Consulta guardada.'
+    elif kind == 'documents' and data.get('draft_source'):
+        description = f'Archivaste la versión {data["draft_source"]["version"]} de un borrador en Documentos.'
     else:
         description = f'{labels[kind]} {"actualizado" if old else "guardado"}.'
     record_activity(db, user.id, f'{kind}.updated' if old else f'{kind}.created',
@@ -609,6 +611,40 @@ def draft_versions(draft_id: UUID, auth=Depends(identity), db: Session = Depends
         DraftVersion.draft_id == str(draft_id), DraftVersion.owner_id == auth[0].id))}
     versions[current.data['version']] = current.data
     return [versions[v] for v in sorted(versions, reverse=True)]
+
+
+@app.put('/api/drafts/{draft_id}/versions/{version}/document')
+def file_draft_version(draft_id: UUID, version: int, auth=Depends(identity), db: Session = Depends(db_session)):
+    user = auth[0]
+    draft = owned(db, str(draft_id), user.id, 'drafts')
+    case = lock_case(db, draft.case_id, user.id)
+    draft = db.scalar(select(Artifact).where(Artifact.id == str(draft_id), Artifact.owner_id == user.id,
+                      Artifact.kind == 'drafts').with_for_update().execution_options(populate_existing=True))
+    if not draft:
+        raise HTTPException(404, 'El borrador ya no está disponible.')
+    source = draft.data
+    if version != source['version']:
+        saved = db.get(DraftVersion, (draft.id, version))
+        if not saved or saved.owner_id != user.id or saved.case_id != draft.case_id:
+            raise HTTPException(404, 'La versión del borrador no está disponible.')
+        source = saved.data
+    content = source['text'].encode('utf-8')
+    digest = hashlib.sha256(content).hexdigest()
+    identifier = str(uuid5(draft_id, f'{user.id}/{draft.case_id}/{version}/{digest}'))
+    origin = {'id': draft.id, 'version': version}
+    existing = db.scalar(select(Artifact).where(Artifact.id == identifier).with_for_update())
+    if existing:
+        if (existing.owner_id != user.id or existing.case_id != draft.case_id or existing.kind != 'documents'
+                or existing.data.get('draft_source') != origin):
+            raise HTTPException(409, 'No se pudo identificar la copia. Actualiza el expediente antes de reintentar.')
+        return existing.data
+    title = re.sub(r'[<>:"/\\|?*\x00-\x1f]', ' ', source['title']).strip(' .') or 'Escrito'
+    document = {'id': identifier, 'case_id': draft.case_id, 'name': f'{title[:200]} · v{version}.txt',
+                'created_at': datetime.now(timezone.utc).isoformat(), 'kind': 'other',
+                'mime_type': 'text/plain', 'size': len(content), 'text': source['text'], 'draft_source': origin}
+    if case.data.get('procedure_example') or case.data.get('example_kit') or user.password_hash.startswith('!practice:'):
+        document['procedure_sample'] = True
+    return save_artifact(db, document, user, 'documents')
 
 
 @app.delete('/api/drafts/{draft_id}', status_code=204)
