@@ -104,10 +104,21 @@
     }
   }
   document.addEventListener("DOMContentLoaded",()=>{
+    const registration = document.getElementById("registro-externo");
+    function showRegistration(node) {
+      if (node.nodeType !== 1) return;
+      const form = node.matches(".auth-form form") ? node : node.querySelector(".auth-form form");
+      if (form && !form.parentElement.querySelector("[data-registro-externo]"))
+        form.after(registration.content.cloneNode(true));
+    }
     new MutationObserver(records=>{
-      for(const record of records) for(const child of record.addedNodes) updateImages(child);
+      for(const record of records) for(const child of record.addedNodes) {
+        updateImages(child);
+        showRegistration(child);
+      }
     }).observe(document.body,{subtree:true,childList:true});
     updateImages(document.body);
+    showRegistration(document.body);
   });
   document.addEventListener("click", event=>{
     const link=event.target.closest?.("a[href]");
