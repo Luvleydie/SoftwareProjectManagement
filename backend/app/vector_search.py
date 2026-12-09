@@ -38,6 +38,10 @@ class VectorError(AIError):
     """Safe vector errors may be displayed; upstream bodies never are."""
 
 
+class VectorSelectionError(VectorError):
+    """The selected snapshots are no longer available to this account."""
+
+
 @dataclass(frozen=True)
 class EmbeddingConfig:
     provider: str
@@ -175,19 +179,19 @@ def _private_passages(document):
 def _assert_documents(db, owner_id, case_id, documents, *, lock=False, max_documents=20):
     from .main import Artifact, UserRow
     if not owner_id or not db.get(UserRow, owner_id):
-        raise VectorError('La cuenta ya no está disponible para consultar el índice.')
+        raise VectorSelectionError('La cuenta ya no está disponible para consultar el índice.')
     if (max_documents is not None and len(documents) > max_documents) or len({d['id'] for d in documents}) != len(documents):
         raise VectorError('Selecciona hasta 20 documentos distintos para vectorizar.')
     if documents:
         case = db.get(Artifact, case_id)
         if not case or case.owner_id != owner_id or case.kind != 'cases':
-            raise VectorError('El expediente no está disponible para esta cuenta.')
+            raise VectorSelectionError('El expediente no está disponible para esta cuenta.')
     for document in documents:
         statement = select(Artifact).where(Artifact.id == document['id'])
         row = db.scalar(statement.with_for_update() if lock else statement)
         if (not row or row.owner_id != owner_id or row.case_id != case_id or row.kind != 'documents'
                 or document.get('case_id') != case_id or _private_hash(row.data) != _private_hash(document)):
-            raise VectorError('El documento cambió o no pertenece al expediente y cuenta seleccionados.')
+            raise VectorSelectionError('El documento cambió o no pertenece al expediente y cuenta seleccionados. Actualiza la consulta.')
 
 
 def _row_id(owner_id, document_id, profile):
@@ -360,7 +364,12 @@ def retrieve_vectors(question, context, documents, owner_id, consent=False, offi
                     candidates.extend(zip(row.passages, row.vectors, strict=True))
         if not candidates:
             raise VectorError('No hay índices vectoriales vigentes para esta selección. Vectoriza primero los documentos.')
-        vector, cached = _query_vector(question, owner_id, config)
+        try:
+            vector, cached = _query_vector(question, owner_id, config)
+        finally:
+            # A change during embedding also invalidates a possible keyword fallback.
+            with SessionLocal() as db:
+                _assert_documents(db, owner_id, context.get('id', ''), documents)
         scored = []
         for passage, stored in candidates:
             unit = _unit_vector(stored, config.dimensions)
@@ -375,9 +384,6 @@ def retrieve_vectors(question, context, documents, owner_id, consent=False, offi
             used += len(passage['passage'])
             if len(selected) == 8:
                 break
-        # Never return an index for a document deleted or changed during query embedding.
-        with SessionLocal() as db:
-            _assert_documents(db, owner_id, context.get('id', ''), documents)
         return selected, {'method': 'vector', 'embedding_provider': config.provider, 'embedding_model': config.model,
                           'dimensions': config.dimensions, 'profile': config.profile, 'query_cache_hit': cached,
                           'unindexed_document_ids': unindexed, 'searched_chunks': len(candidates),

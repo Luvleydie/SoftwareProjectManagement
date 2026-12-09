@@ -182,7 +182,7 @@ def retrieve_official_passages(question: str, context: dict) -> list[dict]:
                              'origin': 'official', 'url': source['url'], 'reviewed_at': source['reviewed_at']})
     terms = {'curp-correccion': ('curp', 'correccion'), 'acta-nacimiento': ('acta', 'nacimiento'), 'queja-profeco': ('profeco', 'queja', 'consumidor', 'compra')}
     for procedure in PROCEDURES:
-        if context.get('procedure_id') == procedure['id'] or any(word in search for word in terms[procedure['id']]):
+        if context.get('procedure_id') == procedure['id'] or any(re.search(r'\b' + word, search) for word in terms[procedure['id']]):
             passage = procedure_passage(procedure)
             selected.append({'passage_id': f'guide:{procedure["id"]}', 'document_id': f'official:guide:{procedure["id"]}',
                              'title': procedure['title'], 'passage': passage, 'locator': 'Guía resumida de preparación; confirma la modalidad',
@@ -192,7 +192,8 @@ def retrieve_official_passages(question: str, context: dict) -> list[dict]:
 
 def prepare_answer(question: str, context: dict, documents: list[dict], history: list[dict] | None = None, *, owner_id: str | None = None, consent: bool = False, risk_review: bool = False, example: ChatExample | None = None) -> dict:
     started = time.monotonic()
-    passages = retrieve_passages(question, context, documents)
+    keyword_documents = documents
+    ranked_private = []
     model_context = {k: v for k, v in context.items() if k not in {'id', 'status'}}
     model_context['context'] = model_context.get('context', '')[:1000]
     official = retrieve_official_passages(question, context)
@@ -200,7 +201,7 @@ def prepare_answer(question: str, context: dict, documents: list[dict], history:
     greeting = not example and not risk_review and not documents and not history and bool(re.fullmatch(r'(hola|buenos dias|buenas tardes|buenas noches|buenas|gracias|que puedes hacer|como te llamas)[ !?.¿¡,]*', normalize(question).strip()))
     if owner_id and not greeting and consent:
         from .ai import provider_name
-        from .vector_search import VectorError, catalog_passages, embedding_config, retrieve_vectors
+        from .vector_search import VectorError, VectorSelectionError, catalog_passages, embedding_config, retrieve_vectors
         try:
             if embedding_config().provider != provider_name():
                 raise VectorError('La búsqueda semántica requiere el mismo proveedor autorizado para el chat.')
@@ -208,15 +209,20 @@ def prepare_answer(question: str, context: dict, documents: list[dict], history:
             missing = set(retrieval['unindexed_document_ids'])
             ranked_private = [p for p in ranked if p['origin'] == 'private']
             ranked_official = [p for p in ranked if p['origin'] == 'official'][:2]
-            passages = ranked_private + [p for p in passages if p['document_id'] in missing]
+            keyword_documents = [d for d in documents if d['id'] in missing]
             # Preserve exact catalogue matches in addition to semantic candidates.
             official = list({p['passage_id']: p for p in [*official, *ranked_official]}.values())
             if missing:
                 retrieval.update(method='hybrid', detail='Búsqueda por significado; los documentos pendientes usan palabras clave.')
             else:
                 retrieval['detail'] = 'Búsqueda por significado en los documentos seleccionados y el catálogo de México.'
+        except VectorSelectionError:
+            raise
         except VectorError as error:
             retrieval = {'method': 'keyword', 'detail': f'Búsqueda por palabras clave. {error}'}
+    lexical = retrieve_passages(question, context, keyword_documents)
+    # Reserve a place for both retrieval paths before applying the shared evidence budget.
+    passages = [*ranked_private[:1], *lexical[:1], *ranked_private[1:], *lexical[1:]]
     try:
         samples = [file_passage(example)] if example and example.filename else []
     except (OSError, ValueError):

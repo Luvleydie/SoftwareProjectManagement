@@ -84,7 +84,7 @@ async function screenshot(filename, fullPage = true) {
 async function saveProfile(name = 'Ana López García') {
   await go('Mi perfil');
   await page.getByLabel('Nombre completo del titular', { exact: true }).fill(name);
-  await page.getByLabel('CURP', { exact: false }).fill('LOGA900101MDFPRN09');
+  await page.getByRole('textbox', { name: /^CURP\b/ }).fill('LOGA900101MDFPRN09');
   await page.getByLabel('Fecha de nacimiento', { exact: true }).fill('1990-01-01');
   await page.getByLabel('Domicilio', { exact: false }).fill('Calle Uno 23');
   await page.getByLabel('Estado', { exact: true }).fill('Durango');
@@ -599,7 +599,8 @@ try {
   await check('Adjuntar un archivo al chat y conservarlo en su expediente', async () => {
     await go('Chat');
     await page.getByRole('button', { name: 'Nuevo chat', exact: true }).click();
-    await page.getByText('Contexto y documentos (opcional)', { exact: true }).click();
+    const context = page.locator('details.chat-context');
+    if (!await context.evaluate(el => el.open)) await context.locator('summary').click();
     await page.getByLabel('Expediente de trabajo').selectOption(exampleKit.case_id);
     const uploaded = page.waitForResponse(response => response.url().includes('/documents/upload?') && response.request().method() === 'POST');
     await page.getByLabel('Adjuntar archivo al chat').setInputFiles({
@@ -609,6 +610,42 @@ try {
     await page.getByRole('checkbox', { name: 'anexo-prueba.txt' }).waitFor();
     assert.equal(await page.getByRole('checkbox', { name: 'anexo-prueba.txt' }).isChecked(), true);
     assert.equal(await page.getByRole('checkbox', { name: /Autorizo enviar/ }).isChecked(), false);
+  });
+  await check('Volver al chat conserva el borrador, su expediente y un envío en curso', async () => {
+    const prompt = '¿Qué folio aparece en el anexo seleccionado?';
+    const message = page.getByLabel('Mensaje', { exact: true });
+    await message.fill(prompt);
+    await go('Expedientes');
+    const skip = page.getByRole('link', { name: 'Saltar al contenido' });
+    await skip.focus();
+    await skip.press('Enter');
+    assert.equal(new URL(page.url()).hash, '#expedientes');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Expedientes');
+    await page.goBack();
+    await message.waitFor();
+    assert.equal(await message.inputValue(), prompt);
+    assert.equal(await page.getByLabel('Expediente de trabajo').inputValue(), exampleKit.case_id);
+    assert.equal(await page.getByRole('checkbox', { name: 'anexo-prueba.txt' }).isChecked(), true);
+    await page.getByRole('checkbox', { name: /Autorizo enviar/ }).check();
+    let resume;
+    const gate = new Promise(resolve => { resume = resolve; });
+    let sends = 0;
+    const hold = async route => { sends++; await gate; await route.continue(); };
+    await page.route('**/api/consultations', hold);
+    try {
+      const posted = page.waitForRequest(r => r.url().endsWith('/api/consultations') && r.method() === 'POST');
+      await page.getByRole('button', { name: 'Enviar', exact: true }).click();
+      assert.equal((await posted).postDataJSON().case_id, exampleKit.case_id);
+      await go('Documentos');
+      await page.goBack();
+      await message.waitFor();
+      assert.ok(await message.isDisabled());
+      const reply = page.waitForResponse(r => r.url().endsWith('/api/consultations') && r.request().method() === 'POST');
+      resume();
+      assert.equal((await reply).status(), 201);
+      await page.locator('.chat-message.assistant').last().waitFor();
+      assert.equal(sends, 1);
+    } finally { resume(); await page.unroute('**/api/consultations', hold); }
   });
   await check('Revisar un riesgo, comprobar su fundamento y recuperarlo al volver al chat', async () => {
     await go('Chat');

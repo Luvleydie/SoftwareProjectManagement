@@ -11,9 +11,7 @@ import { Paperclip } from "lucide-react";
 type Props = {
   data: Workspace;
   selectedCase: string;
-  setSelectedCase: (value: string) => void;
-  question: string;
-  setQuestion: (value: string) => void;
+  initialQuestion: string;
   onSubmit: (question: string, caseId: string, docs: string[], mode: ConsultationMode, conversationId?: string, consent?: boolean, exampleId?: string) => Promise<Consultation>;
   onUpload: (file: File, caseId: string) => Promise<PrivateDocument>;
   onCreateCase: () => void;
@@ -22,7 +20,8 @@ type Props = {
   startWithFiles?: boolean;
 };
 
-export default function ConsultationView({ data, selectedCase, setSelectedCase, question, setQuestion, onSubmit, onUpload, health, notify, startWithFiles }: Props) {
+export default function ConsultationView({ data, selectedCase, initialQuestion, onSubmit, onUpload, health, notify, startWithFiles }: Props) {
+  const [question, setQuestion] = useState(initialQuestion);
   const [conversation, setConversation] = useState(() => selectedCase ? id() : data.consultations.find(c => c.generation)?.conversation_id || id());
   const [caseId, setCaseId] = useState(() => selectedCase || data.consultations.find(c => c.conversation_id === conversation)?.case_id || "");
   const [documents, setDocuments] = useState<string[]>(() => data.consultations.find(c => c.conversation_id === conversation)?.input_document_ids || []);
@@ -59,8 +58,16 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
   const transcript = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const messages = data.consultations.filter(c => (c.conversation_id || c.id) === conversation).sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const threads = Array.from(new Map([...data.consultations].reverse().map(c => [c.conversation_id || c.id, c])).entries()).reverse();
-  useEffect(() => { setSelectedCase(""); }, [setSelectedCase]);
+  const threads = new Map<string, Consultation>();
+  for (const turn of data.consultations) {
+    const thread = turn.conversation_id || turn.id;
+    if (!threads.has(thread)) threads.set(thread, turn);
+  }
+  useEffect(() => {
+    if (caseId && !data.cases.some(c => c.id === caseId)) {
+      setConversation(id()); setCaseId(""); setDocuments([]); setQuestion(""); setError(""); setConsent(false); setLibraryOpen(true);
+    }
+  }, [caseId, data.cases]);
   useEffect(() => {
     if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight;
   }, [conversation, messages.length, busy]);
@@ -109,8 +116,8 @@ export default function ConsultationView({ data, selectedCase, setSelectedCase, 
     <aside className="chat-history" aria-label="Conversaciones">
       <button className="button secondary" disabled={locked} onClick={() => { setConversation(id()); setCaseId(""); setDocuments([]); setExampleId(undefined); setLibraryOpen(true); setQuestion(""); setConsent(false); setError(""); input.current?.focus(); }}>Nuevo chat</button>
       <h2>Conversaciones</h2>
-      {!threads.length && <p>Aquí se guardarán tus chats.</p>}
-      {threads.map(([threadId, turn]) => <button key={threadId} disabled={locked} className={conversation === threadId ? "selected" : ""} aria-current={conversation === threadId ? "true" : undefined} onClick={() => { setConversation(threadId); setCaseId(turn.case_id); setDocuments(turn.input_document_ids || []); setExampleId(turn.example_id); setLibraryOpen(false); setMode(turn.risk_findings ? "risk" : "ai"); setQuestion(""); setConsent(false); setError(""); }}>{turn.question}</button>)}
+      {!threads.size && <p>Aquí se guardarán tus chats.</p>}
+      {Array.from(threads, ([threadId, turn]) => <button key={threadId} disabled={locked} className={conversation === threadId ? "selected" : ""} aria-current={conversation === threadId ? "true" : undefined} onClick={() => { setConversation(threadId); setCaseId(turn.case_id); setDocuments(turn.input_document_ids || []); setExampleId(turn.example_id); setLibraryOpen(false); setMode(turn.risk_findings ? "risk" : "ai"); setQuestion(""); setConsent(false); setError(""); }}>{turn.question}</button>)}
     </aside>
     <section className="chat-main" aria-label="Chat con Better Call Saul">
       <div className="chat-status" role="status">{!API_MODE ? "El chat requiere la aplicación con cuentas e IA." : providerReady && health?.generation_enabled ? `${aiProviderLabel(provider)} · ${health.ai.model}` : "IA no disponible. Comprueba la conexión en Configuración; se admite Gemini u OpenAI."}

@@ -1,5 +1,21 @@
 # Verificación de la integración
 
+## Revisión del proyecto completo, 8 de diciembre de 2026
+
+Se probó el proyecto en Windows con MySQL de XAMPP en el puerto 3306 y Gemini 3.5 Flash-Lite. Con una foto ficticia, Gemini leyó el nombre y la CURP y la aplicación señaló la diferencia con el perfil. La búsqueda vectorial recuperó texto de un archivo privado de prueba y el chat citó tanto documentos como fuentes oficiales en las consultas correspondientes.
+
+| Recorrido | Resultado observado |
+| --- | --- |
+| Cambiar de sección mientras se escribe o se envía un mensaje | Al volver se conservaron el expediente, el archivo elegido y el texto. El envío pendiente terminó una sola vez. |
+| Editar un expediente mientras Gemini responde | La consulta y el borrador detectaron el cambio antes de guardar. Un intento de guardar desde una pestaña antigua tampoco volvió a crear un borrador eliminado. |
+| Consultar un expediente con un documento indexado y otro pendiente | El chat encontró el folio del documento pendiente. Cuando la lectura cambió durante la búsqueda, la aplicación pidió actualizar la consulta. |
+| Recuperar perfil y borradores | Tras una interrupción se pudo volver a cargar el perfil. Las versiones de un borrador se mantuvieron asociadas a él al abrir otro. |
+| Volver a ejecutar el iniciador | Con los mismos archivos reutilizó los dos procesos. Al actualizar la API conservó la dirección de la aplicación y la conexión a MySQL. |
+
+Pasaron 148 pruebas del backend, 24 de la interfaz, 25 recorridos de navegador con IA simulada y 12 con la instalación local. Se comprobó la compilación de producción. Las pruebas de persistencia en MySQL recuperaron la imagen completa, el historial y dos versiones del borrador, y eliminaron sus propios datos ficticios al terminar.
+
+En una cuenta temporal se enviaron también las 15 opciones de la galería a Gemini. Tres necesitaron un segundo intento por indisponibilidad temporal del proveedor. Se recuperaron los 16 turnos, incluida la pregunta de seguimiento, y se comprobó el contenido de las cuatro descargas.
+
 ## Ejemplos del chat y requisitos de trámites, 8 de diciembre de 2026
 
 Desde el navegador se probaron las ocho preguntas, los cuatro archivos ficticios y las tres guías con una cuenta temporal y Gemini. Cada clic inició una conversación con el texto elegido. Al volver al historial, el chat conservó el archivo para responder una pregunta de seguimiento. Las cuatro descargas coincidieron byte por byte con los archivos leídos por la aplicación. La prueba dejó 16 mensajes de consulta en la cuenta y ningún expediente ni documento privado.

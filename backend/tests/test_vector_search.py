@@ -206,6 +206,59 @@ def test_chat_reports_keyword_fallback_and_does_not_send_to_another_provider(mon
         assert result['generation']['retrieval']['method'] == 'keyword'
 
 
+def test_hybrid_chat_includes_pending_document_with_long_indexed_attachment(monkeypatch):
+    fake_embeddings(monkeypatch)
+    with TestClient(app) as client:
+        headers = account(client)
+        case = create_case(client, headers)
+        indexed = document(client, headers, case, ('Acuse con folio de entrega. ' * 35 + '\n\n') * 10)
+        pending = document(client, headers, case, 'Acuse con folio de entrega MX-9184.')
+        vectors.index_documents(owner(indexed), case['id'], [indexed], consent=True)
+
+        def generated(_system, payload, schema):
+            passages = payload['private_passages']
+            assert {p['document_id'] for p in passages} == {indexed['id'], pending['id']}
+            match = next(p for p in passages if 'MX-9184' in p['passage'])
+            return schema(answer='El acuse contiene el folio MX-9184.',
+                          cited_passage_ids=[match['passage_id']], limitations=[], out_of_scope=False), {}
+
+        monkeypatch.setattr(legal, 'generate_json', generated)
+        response = client.post('/api/consultations', headers=headers, json={
+            'case_id': case['id'], 'document_ids': [indexed['id'], pending['id']],
+            'question': '¿Qué folio tiene el acuse de entrega?', 'consent': True})
+        assert response.status_code == 201, response.text
+        result = response.json()
+        assert result['generation']['retrieval']['method'] == 'hybrid'
+        assert result['citations'][0]['document_id'] == pending['id']
+
+
+def test_changed_reading_during_query_never_sends_stale_text_to_generation(monkeypatch):
+    fake_embeddings(monkeypatch)
+    with TestClient(app) as client:
+        headers = account(client)
+        case = create_case(client, headers)
+        doc = document(client, headers, case)
+        vectors.index_documents(owner(doc), case['id'], [doc], consent=True)
+
+        def change_during_query(_texts, **_kwargs):
+            with SessionLocal.begin() as db:
+                row = db.get(Artifact, doc['id'])
+                row.data = {**row.data, 'text': 'Acuse de entrega corregido.'}
+            return [[1, 0, 0]]
+
+        monkeypatch.setattr(vectors, 'embed_texts', change_during_query)
+        generated_texts = []
+        def generate(_system, payload, schema):
+            generated_texts.extend(p['passage'] for p in payload['private_passages'])
+            return schema(answer='Respuesta con la lectura anterior.', cited_passage_ids=[], limitations=[], out_of_scope=False), {}
+        monkeypatch.setattr(legal, 'generate_json', generate)
+        response = client.post('/api/consultations', headers=headers, json={
+            'case_id': case['id'], 'document_ids': [doc['id']], 'question': '¿Qué dice la lectura?', 'consent': True})
+        assert response.status_code == 409, response.text
+        assert generated_texts == []
+        assert not client.get('/api/workspace').json()['consultations']
+
+
 def test_catalog_is_public_cached_and_cannot_be_replaced_by_supplied_text(monkeypatch):
     calls = fake_embeddings(monkeypatch)
     canonical = vectors.catalog_passages()

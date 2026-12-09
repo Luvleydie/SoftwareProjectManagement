@@ -44,7 +44,7 @@ Desde la carpeta del proyecto, con MySQL de XAMPP encendido, ejecuta el iniciado
 .\iniciar.cmd
 ```
 
-El iniciador abre la aplicación y muestra su dirección. Si el proyecto ya está corriendo, reutiliza esa instancia. Para detener los procesos de esta carpeta, ejecuta el siguiente comando.
+El iniciador abre la aplicación y muestra su dirección. Si ya está corriendo, reutiliza esa instancia. Si actualizaste el código de la API, el RAG, los archivos de práctica o la configuración de `backend/.env`, vuelve a ejecutar `iniciar.cmd` para cargar la nueva versión. El iniciador intenta conservar la dirección que ya usabas. Para detener los procesos de esta carpeta, ejecuta el siguiente comando.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\detener.ps1

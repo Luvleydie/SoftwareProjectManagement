@@ -4,7 +4,7 @@ import { PhotoUpload, DocumentReviewDialog } from "./AccountWorkflows";
 import ConsultationView from "./ConsultationView";
 import ServiceStatus from "./ServiceStatus";
 import { aiProviderLabel, isKnownAI } from "./aiProvider";
-import type { ServiceHealth, Document, Workspace } from "./types";
+import type { ServiceHealth, Consultation, Document, Workspace } from "./types";
 
 const workspace: Workspace = { cases: [], documents: [], consultations: [], drafts: [] };
 const savedPhoto: Document = {
@@ -23,8 +23,8 @@ function status(provider: ServiceHealth["ai"]["provider"]): ServiceHealth {
 }
 
 function chat(health: ServiceHealth | null) {
-  return renderToStaticMarkup(<ConsultationView data={workspace} selectedCase="" setSelectedCase={noop}
-    question="¿Qué necesito?" setQuestion={noop} onSubmit={async () => { throw new Error("No debe enviarse"); }}
+  return renderToStaticMarkup(<ConsultationView data={workspace} selectedCase=""
+    initialQuestion="¿Qué necesito?" onSubmit={async () => { throw new Error("No debe enviarse"); }}
     onUpload={async () => { throw new Error("Sin archivo"); }} onCreateCase={noop} notify={noop} health={health} />);
 }
 
@@ -86,4 +86,23 @@ describe("Consentimiento según el proveedor real", () => {
     expect(html).not.toContain("Volver a escanear");
     expect(html).not.toContain("Autorizo");
   });
+});
+
+it("ordena las conversaciones por su última actividad y muestra un botón por hilo", () => {
+  const turn = (question: string, conversation_id: string, created_at: string): Consultation => ({
+    id: question, conversation_id, question, created_at, case_id: "", outcome: "INSUFFICIENT_EVIDENCE",
+    citations: [], answer: "Texto de prueba", disclaimer: "Ejemplo.",
+    context: { id: "", name: "Prueba", country: "México", region: "", locality: "", date: "", matter: "", context: "", status: "En preparación" },
+  });
+  const consultations = [
+    turn("Seguimiento de A", "a", "2026-12-08"),
+    turn("Consulta B", "b", "2026-12-07"),
+    turn("Inicio de A", "a", "2026-12-06"),
+  ];
+  const html = renderToStaticMarkup(<ConsultationView data={{ ...workspace, consultations }}
+    selectedCase="" initialQuestion="" onSubmit={async () => consultations[0]}
+    onUpload={async () => savedPhoto} onCreateCase={noop} notify={noop} health={status("gemini")} />);
+  const sidebar = html.slice(0, html.indexOf("</aside>"));
+  expect(sidebar).toMatch(/Seguimiento de A.*Consulta B/);
+  expect(sidebar).not.toContain("Inicio de A");
 });

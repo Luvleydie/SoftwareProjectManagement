@@ -239,13 +239,26 @@ export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile,
 }
 
 export function ProfileView({ onRefresh }: { onRefresh: () => Promise<void> }) {
-  const [value, setValue] = useState<Profile>(blankProfile);
+  const [value, setValue] = useState<Profile | null>(API_MODE ? null : blankProfile);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  useEffect(() => { let active = true; if (!API_MODE) { setLoading(false); return; } api.profile().then(data => { if (active) setValue(data); }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
+  useEffect(() => {
+    if (!API_MODE) { setLoading(false); return; }
+    let active = true;
+    setError(""); setLoading(true);
+    api.profile().then(data => { if (active) setValue(data); })
+      .catch(e => { if (active) setError(e.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
   if (loading) return <p role="status">Cargando perfil…</p>;
+  if (!value) return <section className="profile-panel">
+    <h2>Datos del titular</h2><p role="alert">{error}</p>
+    <button type="button" className="button secondary" onClick={() => setAttempt(previous => previous + 1)}>Volver a cargar el perfil</button>
+  </section>;
   return <section className="profile-panel"><h2>Datos del titular</h2><p>Usaremos estos datos para comparar tus documentos. Puedes dejar campos vacíos.</p><form onSubmit={async e => { e.preventDefault(); setBusy(true); setError(""); setSaved(false); try { setValue(await api.saveProfile(value)); await onRefresh(); setSaved(true); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } }}>
     <fieldset disabled={busy || !API_MODE} className="workflow-fieldset"><div className="form-grid">
       <label className="field full">Nombre completo del titular<input autoComplete="name" maxLength={200} value={value.full_name} onChange={e => setValue({ ...value, full_name: e.target.value })} /></label>

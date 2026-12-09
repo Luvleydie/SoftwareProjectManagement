@@ -18,8 +18,10 @@ export class ApiError extends Error {
 }
 let csrf = "";
 const connectionError = "No se pudo conectar con Better Call Saul. Comprueba que el servidor esté en ejecución y vuelve a intentar.";
+const sessionIndependent = new Set(["/auth/login", "/auth/register", "/auth/me", "/health", "/procedures", "/legal-sources", "/chat/examples"]);
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const requestToken = csrf;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -34,9 +36,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   } catch {
     throw new ApiError(connectionError, 0);
   }
+  const body = response.status === 204 ? undefined : response.ok
+    ? await response.json()
+    : await response.json().catch(() => null);
+  const sessionBound = !sessionIndependent.has(path);
+  if (sessionBound && requestToken !== csrf) {
+    throw new ApiError("La sesión cambió durante la solicitud.", 409);
+  }
   if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    if (response.status === 401 && !path.startsWith("/auth/")) {
+    if (response.status === 401 && sessionBound) {
       csrf = "";
       window.dispatchEvent(new Event("better-call-saul:session-expired"));
     }
@@ -47,8 +55,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       : "No se pudo completar la operación. Revisa los datos e inténtalo de nuevo.";
     throw new ApiError(message, response.status);
   }
-  if (response.status === 204) return undefined as T;
-  return response.json();
+  return body as T;
 }
 export const api = {
   chatExamples: () => request<ChatExamplesCatalog>("/chat/examples"),

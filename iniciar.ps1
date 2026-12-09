@@ -48,11 +48,17 @@ function Wait-Service([string]$Uri, [System.Diagnostics.Process]$Process) {
     throw "No respondió $Uri. Revisa los registros en $logDirectory"
 }
 try {
+    $apiRevision = if (-not $Demo) { Get-ApiRevision $projectDirectory }
+    $preferredOffset = 0
     if (Test-Path -LiteralPath $recordPath) {
         [array]$entries = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
         $owned = @(foreach ($entry in $entries) { Get-RecordedProjectProcess $entry })
         $sameMode = ($entries.Count -eq 1) -eq [bool]$Demo
-        if ($owned.Count -gt 0 -and $owned.Count -eq $entries.Count -and $sameMode) {
+        if ($owned.Count -gt 0 -and $entries[0].web_port -in (5173..5192)) {
+            $preferredOffset = [int]$entries[0].web_port - 5173
+        }
+        $sameCode = $Demo -or ($entries.Count -gt 0 -and $entries[0].api_revision -eq $apiRevision)
+        if ($owned.Count -gt 0 -and $owned.Count -eq $entries.Count -and $sameMode -and $sameCode) {
             $previousPort = if ($entries[0].web_port) { $entries[0].web_port } else { 5173 }
             $previousUrl = "http://127.0.0.1:$previousPort"
             try {
@@ -68,14 +74,14 @@ try {
     }
 
     # Keep the web and API together. A different web app on 5173 may also expect its API on 8000.
-    $offset = 0
-    while ($offset -lt 20) {
+    $offsets = @($preferredOffset) + @(0..19 | Where-Object { $_ -ne $preferredOffset })
+    $foundPort = $false
+    foreach ($offset in $offsets) {
         $webPort = 5173 + $offset
         $apiPort = 8000 + $offset
-        if ((Test-AvailableLoopbackPort $webPort) -and ($Demo -or (Test-AvailableLoopbackPort $apiPort))) { break }
-        $offset++
+        if ((Test-AvailableLoopbackPort $webPort) -and ($Demo -or (Test-AvailableLoopbackPort $apiPort))) { $foundPort = $true; break }
     }
-    if ($offset -eq 20) { throw 'No hay un par de puertos locales disponible en los veinte pares del iniciador.' }
+    if (-not $foundPort) { throw 'No hay un par de puertos locales disponible en los veinte pares del iniciador.' }
     $env:JURIDIA_DEV_PORT_OFFSET = [string]$offset
     $webUrl = "http://127.0.0.1:$webPort"
     if (-not $Demo) {
@@ -106,6 +112,7 @@ try {
                 started_ticks = $process.StartTime.ToUniversalTime().Ticks.ToString()
                 web_port = $webPort
                 api_port = if ($Demo) { $null } else { $apiPort }
+                api_revision = $apiRevision
             }
         }
     )

@@ -17,6 +17,31 @@ function Get-RecordedProjectProcess($Entry) {
     }
 }
 
+function Get-ApiRevision([string]$ProjectDirectory) {
+    # Uvicorn loads these modules once at startup.
+    $backend = Join-Path $ProjectDirectory 'backend'
+    $files = @(
+        Get-ChildItem -LiteralPath (Join-Path $backend 'app'), (Join-Path $ProjectDirectory 'rag') -Recurse -File -Filter '*.py'
+        Get-Item -LiteralPath (Join-Path $backend 'requirements.lock.txt')
+    )
+    $parts = @(foreach ($file in ($files | Sort-Object FullName)) {
+        $file.FullName.Substring($ProjectDirectory.Length) + '=' + (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash
+    })
+    # Do not open credentials or files that may already be open in Word.
+    $inputs = @(
+        Get-Item -LiteralPath (Join-Path $backend '.env') -ErrorAction SilentlyContinue
+        Get-ChildItem -LiteralPath (Join-Path $backend 'app/sample_files') -File | Where-Object {
+            $_.Extension -in '.txt','.pdf','.docx' -and -not $_.Name.StartsWith('~$')
+        }
+    )
+    foreach ($file in ($inputs | Sort-Object FullName)) {
+        $parts += "$($file.Name)=$($file.LastWriteTimeUtc.Ticks),$($file.Length)"
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($parts -join "`n")))) }
+    finally { $sha.Dispose() }
+}
+
 function Test-AvailableLoopbackPort([int]$Port) {
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
     try {

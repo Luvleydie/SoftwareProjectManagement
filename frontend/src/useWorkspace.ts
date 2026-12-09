@@ -53,8 +53,7 @@ export function useWorkspace() {
       setHealthLoading(false);
     }
   }, []);
-  const [chatCase, setChatCase] = useState("");
-  const [question, setQuestion] = useState("");
+  const [chatStart, setChatStart] = useState({ key: 0, caseId: "", question: "", files: false });
   const [selectedCase, setSelectedCase] = useState(API_MODE ? "" : "demo-1");
   const [caseForm, setCaseForm] = useState<Case | null>(null);
   const [search, setSearch] = useState("");
@@ -78,17 +77,19 @@ export function useWorkspace() {
     setMobileMenu(false);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
-  useWebMcp(data.cases, (caseId, text) => {
-    setSelectedCase(caseId);
-    setQuestion(text);
+  function openChat(caseId = "", question = "", files = false) {
+    setChatStart(previous => ({ key: previous.key + 1, caseId, question, files }));
+    if (caseId) setSelectedCase(caseId);
     navigate("consultas");
-  });
+  }
+  useWebMcp(data.cases, openChat);
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
     const onHash = () => { setView(hashView()); setMobileMenu(false); };
     const onExpired = () => {
       setUser(null); setData(emptyWorkspace()); setCaseForm(null); setConfirm(null);
-      setQuestion(""); setLoadError("");
+      setChatStart({ key: 0, caseId: "", question: "", files: false });
+      setSearch(""); setCaseFilter(""); setToast(""); setLoadError("");
     };
     window.addEventListener("hashchange", onHash);
     window.addEventListener("better-call-saul:session-expired", onExpired);
@@ -229,7 +230,7 @@ export function useWorkspace() {
   ): Promise<Consultation> {
     if (!API_MODE) throw new Error("El chat necesita el servidor y un proveedor de IA. Inicia la aplicación con cuentas.");
     const result = await api.consult(caseId, text, docs, mode, conversationId, consent, exampleId);
-    setData((p) => ({ ...p, consultations: [result, ...p.consultations] }));
+    setData((p) => ({ ...p, consultations: [result, ...p.consultations.filter(turn => turn.id !== result.id)] }));
     return result;
   }
   function deleteCase(value: Case) {
@@ -283,10 +284,7 @@ export function useWorkspace() {
     });
   }
   function askAbout(value: Case) {
-    setChatCase(value.id);
-    setSelectedCase(value.id);
-    setQuestion("");
-    navigate("consultas");
+    openChat(value.id);
   }
   const createCase = () => setCaseForm(blankCase());
   const reset = () =>
@@ -305,14 +303,15 @@ export function useWorkspace() {
       .then(() => {
         setUser(null);
         setData(emptyWorkspace());
-        setQuestion(""); setCaseForm(null); setConfirm(null); setLoadError("");
+        setChatStart({ key: 0, caseId: "", question: "", files: false });
+        setSearch(""); setCaseFilter(""); setToast(""); setCaseForm(null); setConfirm(null); setLoadError("");
         navigate("inicio");
       })
       .catch((e) => notify((e as Error).message));
   return {
     view,
-    chatCase,
-    setChatCase,
+    chatStart,
+    openChat,
     mobileMenu,
     setMobileMenu,
     data,
@@ -324,8 +323,6 @@ export function useWorkspace() {
     healthLoading,
     refreshHealth,
     authenticated,
-    question,
-    setQuestion,
     selectedCase,
     setSelectedCase,
     caseForm,

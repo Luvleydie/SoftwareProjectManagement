@@ -281,6 +281,9 @@ def test_template_history_restore_conflict_and_private_access(monkeypatch):
         assert sorted(v['version'] for v in exported['draft_versions']) == [1, 2, 3]
         assert b.get('/api/workspace/export').json()['draft_versions'] == []
         assert a.delete(url, headers=ah).status_code == 204
+        stale_edit = {**restored.json(), 'version': 4, 'text': 'Edición abierta antes de eliminar'}
+        assert a.put(url, json=stale_edit, headers=ah).status_code == 409
+        assert a.get('/api/workspace').json()['drafts'] == []
         assert a.get(f'{url}/versions').status_code == 404
         with SessionLocal() as db:
             assert db.scalar(select(DraftVersion)) is None

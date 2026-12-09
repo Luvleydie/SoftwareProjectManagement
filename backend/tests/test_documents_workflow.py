@@ -334,3 +334,34 @@ def test_changed_extraction_during_generation_cannot_publish_stale_result(monkey
         workspace = client.get('/api/workspace').json()
         assert workspace['documents'][0]['text'] == 'Otro análisis ya guardado.'
         assert workspace['consultations'] == []
+
+
+@pytest.mark.parametrize('kind', ['consultations', 'drafts'])
+def test_changed_case_context_during_generation_requires_a_new_request(monkeypatch, kind):
+    from app import main
+    with TestClient(app) as client:
+        headers = account(client)
+        case = create_case(client, headers)
+
+        def edit_case_during_generation(*args, **kwargs):
+            updated = client.put(f'/api/cases/{case["id"]}', headers=headers,
+                                 json={**case, 'context': 'El proveedor ya devolvió el anticipo.'})
+            assert updated.status_code == 200
+            generated = {'id': str(uuid4()), 'case_id': case['id']}
+            if kind == 'drafts':
+                return {**generated, 'text': 'Solicitar la devolución.', 'version': 1}
+            return {**generated, 'answer': 'Solicita la devolución.'}
+
+        if kind == 'drafts':
+            monkeypatch.setattr(main, 'prepare_draft', edit_case_during_generation)
+            result = client.post('/api/drafts/generate', headers=headers,
+                                 json={'case_id': case['id'], 'kind': 'Solicitud', 'consent': True})
+        else:
+            monkeypatch.setattr(main, 'prepare_answer', edit_case_during_generation)
+            result = client.post('/api/consultations', headers=headers,
+                                 json={'case_id': case['id'], 'question': '¿Cómo reclamo el anticipo?', 'consent': True})
+
+        assert result.status_code == 409, result.text
+        workspace = client.get('/api/workspace').json()
+        assert workspace[kind] == []
+        assert workspace['cases'][0]['context'] == 'El proveedor ya devolvió el anticipo.'

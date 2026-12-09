@@ -141,6 +141,9 @@ def test_unrelated_question_does_not_retrieve_arbitrary_laws():
     assert legal.retrieve_official_passages('Hola, ¿cómo te llamas?', {}) == []
     passages = legal.retrieve_official_passages('¿Qué documentos para mi queja PROFECO?', {})
     assert {p['passage_id'] for p in passages} == {'law:ley-consumidor-quejas', 'guide:queja-profeco'}
+    # "Redacta" and "contactar" used to select the guide for a birth certificate.
+    complaint = legal.retrieve_official_passages('Redacta una queja para contactar al proveedor.', {})
+    assert {p['passage_id'] for p in complaint} == {'law:ley-consumidor-quejas', 'guide:queja-profeco'}
 
 
 def test_article_validation_handles_punctuation_and_rejects_uncited_suffixes():

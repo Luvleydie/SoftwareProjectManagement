@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from .database import Base, DATABASE_URL, engine, SessionLocal, database_status
 from .ai import AIError, ai_status
 from .legal import prepare_answer, prepare_draft, prepare_document_review, prepare_template
+from .vector_search import VectorSelectionError
 from .chat_examples import EXAMPLES as CHAT_EXAMPLES, router as chat_examples_router
 from . import models as _models  # noqa: F401 — registers LegalSource/SourceVersion with Base
 from . import pipeline_models as _pipeline_models  # noqa: F401 — registers IngestedDocument
@@ -411,7 +412,7 @@ def delete_case(case_id: UUID, auth=Depends(identity), db: Session = Depends(db_
 
 @app.post('/api/documents', status_code=201)
 def post_document(body: DocumentInput, auth=Depends(identity), db: Session = Depends(db_session)):
-    owned(db, str(body.case_id), auth[0].id, 'cases')
+    lock_case(db, str(body.case_id), auth[0].id)
     if not body.name.lower().endswith('.txt') or any(c in body.name for c in ('/', '\\')) or not body.text.strip() or re.search(r'[\x00-\x08\x0e-\x1f]', body.text):
         raise HTTPException(415, 'Solo se admiten documentos TXT legibles en esta versión.')
     actual_size = len(body.text.encode('utf-8'))
@@ -496,13 +497,18 @@ def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_s
         answer['conversation_id'] = conversation_id
         if example:
             answer['example_id'] = example.id
+    except VectorSelectionError as error:
+        raise HTTPException(409, str(error)) from None
     except AIError as error:
         raise HTTPException(503, str(error)) from None
-    user = validate_publication(db, owner_id, token_hash, context_snapshot['id'], [d['id'] for d in document_snapshots], expected_documents=document_snapshots)
+    user = validate_publication(db, owner_id, token_hash, context_snapshot['id'],
+                                [d['id'] for d in document_snapshots], expected_documents=document_snapshots,
+                                expected_case=context_snapshot if body.case_id else None)
     return save_artifact(db, answer, user, 'consultations')
 
 
-def validate_publication(db: Session, owner_id: str, token_hash: str, case_id: str, document_ids: list[str], expected_documents: list[dict] | None = None) -> UserRow:
+def validate_publication(db: Session, owner_id: str, token_hash: str, case_id: str, document_ids: list[str],
+                         expected_documents: list[dict] | None = None, *, expected_case: dict | None = None) -> UserRow:
     """Recheck fresh rows; deletion/revocation during inference invalidates output."""
     db.rollback()
     session = db.scalar(select(SessionRow).where(SessionRow.token_hash == token_hash).with_for_update())
@@ -513,9 +519,11 @@ def validate_publication(db: Session, owner_id: str, token_hash: str, case_id: s
         raise HTTPException(401, 'Sesión no disponible.')
     expected = {d['id']: d for d in expected_documents or []}
     for artifact_id in ([case_id] if case_id else []) + sorted(set(document_ids)):
-        current = db.scalar(select(Artifact).where(Artifact.id == artifact_id).with_for_update())
+        current = db.scalar(select(Artifact).where(Artifact.id == artifact_id).with_for_update().execution_options(populate_existing=True))
         if not current or current.owner_id != owner_id or current.case_id != case_id:
             raise HTTPException(409, 'El expediente o sus documentos cambiaron durante la generación. La respuesta no se ha guardado.')
+        if artifact_id == case_id and expected_case is not None and current.data != expected_case:
+            raise HTTPException(409, 'El expediente cambió mientras se preparaba la respuesta. Vuelve a solicitarla con los datos actualizados.')
         snapshot = expected.get(artifact_id)
         if snapshot and any(current.data.get(key) != snapshot.get(key) for key in ('text', 'generation', 'extraction_revision')):
             raise HTTPException(409, 'La lectura de un documento cambió durante la generación. Vuelve a consultar con los datos actualizados.')
@@ -533,7 +541,7 @@ def generate_draft(body: GenerateDraftInput, auth=Depends(identity), db: Session
         draft = prepare(snapshot, body.kind, body.parties, body.terms)
     except AIError as error:
         raise HTTPException(503, str(error)) from None
-    user = validate_publication(db, owner_id, token_hash, str(body.case_id), [])
+    user = validate_publication(db, owner_id, token_hash, str(body.case_id), [], expected_case=snapshot)
     return save_artifact(db, draft, user, 'drafts')
 
 
@@ -541,7 +549,7 @@ def generate_draft(body: GenerateDraftInput, auth=Depends(identity), db: Session
 def put_draft(draft_id: UUID, body: DraftInput, auth=Depends(identity), db: Session = Depends(db_session)):
     if draft_id != body.id:
         raise HTTPException(422, 'Identificador inconsistente.')
-    owned(db, str(body.case_id), auth[0].id, 'cases')
+    lock_case(db, str(body.case_id), auth[0].id)
     previous = db.scalar(select(Artifact).where(Artifact.id == str(draft_id)).with_for_update())
     data = body.model_dump(mode='json')
     if previous:
@@ -552,7 +560,8 @@ def put_draft(draft_id: UUID, body: DraftInput, auth=Depends(identity), db: Sess
         if 'generation' in previous.data:
             data['generation'] = previous.data['generation']
     else:
-        data['version'] = 1
+        if body.version != 1:
+            raise HTTPException(409, 'Este borrador ya no está disponible. Actualiza la lista de borradores.')
         data['original_text'] = body.text
     data['updated_at'] = datetime.now(timezone.utc).isoformat()
     return save_artifact(db, data, auth[0], 'drafts')
@@ -569,7 +578,10 @@ def draft_versions(draft_id: UUID, auth=Depends(identity), db: Session = Depends
 
 @app.delete('/api/drafts/{draft_id}', status_code=204)
 def delete_draft(draft_id: UUID, auth=Depends(identity), db: Session = Depends(db_session)):
-    draft = owned(db, str(draft_id), auth[0].id, 'drafts')
+    draft = db.scalar(select(Artifact).where(
+        Artifact.id == str(draft_id), Artifact.owner_id == auth[0].id, Artifact.kind == 'drafts').with_for_update())
+    if not draft:
+        raise HTTPException(404, 'Recurso no disponible.')
     db.execute(delete(DraftVersion).where(DraftVersion.draft_id == str(draft_id), DraftVersion.owner_id == auth[0].id))
     db.delete(draft); db.commit()
 

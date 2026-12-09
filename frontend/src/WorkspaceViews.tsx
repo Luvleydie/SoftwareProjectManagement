@@ -539,19 +539,23 @@ export function DraftsView({
   const provider = health?.ai.provider;
   const cloudDraft = isCloudAI(provider) && mode === "ai";
   const providerReady = isKnownAI(provider);
-  useEffect(() => { setConsent(false); }, [provider]);
+  useEffect(() => { setConsent(false); }, [provider, caseId, create, mode]);
   const [versions, setVersions] = useState<Draft[] | null>(null);
   const [historyBusy, setHistoryBusy] = useState(false);
+  const historyRequest = useRef(0);
   const [preview, setPreview] = useState<Draft | null>(null);
   useEffect(() => {
     if (!data.cases.some((c) => c.id === caseId)) setCaseId(data.cases[0]?.id ?? "");
   }, [data.cases, caseId]);
   async function showHistory() {
     if (!opened) return;
+    const request = ++historyRequest.current;
     setHistoryBusy(true); setError("");
-    try { setVersions(await onHistory(opened.id)); }
-    catch (e) { setError((e as Error).message); }
-    finally { setHistoryBusy(false); }
+    try {
+      const result = await onHistory(opened.id);
+      if (historyRequest.current === request) setVersions(result);
+    } catch (e) { if (historyRequest.current === request) setError((e as Error).message); }
+    finally { if (historyRequest.current === request) setHistoryBusy(false); }
   }
   async function generate() {
     if (busy || !caseId || (mode === "ai" && !providerReady) || (cloudDraft && !consent)) return;
@@ -744,7 +748,10 @@ export function DraftsView({
         </Modal>
       )}
       {opened && (
-        <Modal title={opened.title} onClose={() => { if (!busy) setOpened(null); }} wide>
+        <Modal title={opened.title} onClose={() => {
+          if (busy) return;
+          historyRequest.current++; setHistoryBusy(false); setOpened(null);
+        }} wide>
           <div className="editor-meta">
             <span className="status amber">BORRADOR PRELIMINAR</span>
             <span>
@@ -803,7 +810,7 @@ export function DraftsView({
             </button>
             <button
               className="button primary"
-              disabled={busy || !opened.text.trim()}
+              disabled={busy || historyBusy || !opened.text.trim()}
               onClick={() =>
                 void save({
                   ...opened,
