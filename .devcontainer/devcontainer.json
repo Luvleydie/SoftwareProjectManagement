@@ -2,7 +2,8 @@
   "name": "Better Call Saul",
   "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
   "features": {
-    "ghcr.io/devcontainers/features/node:1": { "version": "24" }
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" },
+    "ghcr.io/devcontainers/features/sshd:1": {}
   },
   "forwardPorts": [8217],
   "portsAttributes": {
