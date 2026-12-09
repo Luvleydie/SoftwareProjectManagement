@@ -68,7 +68,7 @@ def choose_practice_identity(case_id: UUID, body: PracticeIdentityChoice, auth=D
         if not row.data.get('procedure_sample') or row.data.get('requirement_id') != 'identificacion':
             continue
         variant = row.data.get('identity_scenario')
-        if not variant and row.data.get('name') == 'identificacion-vigente.txt':
+        if not variant and row.data.get('name') in ('identificacion-vigente.txt', 'identificacion-vigente.pdf'):
             variant = 'matching'  # Original exercise in existing accounts.
         if variant:
             variants[variant] = row

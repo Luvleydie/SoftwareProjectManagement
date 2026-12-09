@@ -69,6 +69,34 @@ def test_ingested_requirement_is_scoped_to_catalog_and_is_only_a_hint():
         assert 'scan' not in doc and 'procedure_sample' not in doc
 
 
+def test_saved_procedure_dossier_upgrades_old_downloads_without_recreating_removed_files():
+    from app.main import Artifact, SessionLocal
+    from app.procedure_examples import SAMPLES
+    from app.records import DocumentFile
+
+    with TestClient(app) as client:
+        headers = register(client, 'archivoanterior')
+        case_id = client.post('/api/procedures/curp-correccion/example', headers=headers).json()['case_id']
+        docs = client.get('/api/workspace').json()['documents']
+        removed = next(d for d in docs if d['kind'] == 'birth_certificate')
+        identity = next(d for d in docs if d['kind'] == 'identification')
+        assert client.delete('/api/documents/' + removed['id'], headers=headers).status_code == 204
+        with SessionLocal.begin() as db:
+            case = db.get(Artifact, case_id)
+            case.data = {key: value for key, value in case.data.items() if key != 'practice_files_version'}
+            row = db.get(Artifact, identity['id'])
+            body = dict(SAMPLES['curp-correccion'][2])['identificacion-vigente.txt']
+            old_text = 'DOCUMENTO DE PRÁCTICA · DATOS FICTICIOS · SIN VALIDEZ OFICIAL\n\n' + body
+            row.data = {**row.data, 'name': 'identificacion-vigente.txt', 'text': old_text, 'mime_type': 'text/plain', 'size': len(old_text.encode())}
+            blob = db.get(DocumentFile, row.id)
+            blob.mime_type, blob.content = 'text/plain', old_text.encode()
+        for _ in range(2):
+            assert client.post('/api/workspace/history-examples', headers=headers).status_code == 204
+            remaining, = client.get('/api/workspace').json()['documents']
+            assert remaining['id'] == identity['id'] and remaining['name'] == 'identificacion-vigente.pdf'
+            assert client.get('/api/documents/' + remaining['id'] + '/file').content.startswith(b'%PDF')
+
+
 def test_switching_practice_identity_preserves_originals_and_uses_only_one_sample():
     import pymupdf
     with TestClient(app) as client, TestClient(app) as other:
