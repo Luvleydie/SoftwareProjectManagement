@@ -21,6 +21,7 @@ export interface Case {
   status: "En preparación" | "En revisión" | "Completado";
   procedure_id?: string | null;
   example_kit?: string;
+  procedure_example?: boolean;
   example_profile?: Profile;
 }
 export interface Document {
@@ -37,6 +38,8 @@ export interface Document {
   generation?: GenerationMetadata;
   review?: DocumentReview;
   extraction_revision?: number;
+  procedure_sample?: boolean;
+  requirement_id?: string;
   original_extraction?: { text: string; scan: DocumentScan | null };
   correction?: { reason: string; corrected_at: string; revision: number };
   example?: { scenario: "matching" | "mismatch" | "expired"; title: string; expected: string };
@@ -130,6 +133,7 @@ export interface Procedure {
   authority: string;
   scope: string;
   preparation?: string[];
+  confirmations?: { id: string; label: string }[];
   requirements: { id: string; label: string; description: string; required: boolean; accepted_kinds: string[] }[];
   steps: string[];
   sources: OfficialSource[];
@@ -142,6 +146,26 @@ export interface Checklist {
   needs_review: number;
   ready: boolean;
   disclaimer: string;
+}
+export interface ReadinessReport {
+  case_id: string;
+  procedure_id: string;
+  practice: boolean;
+  excluded_samples?: number;
+  status: "ready" | "needs_attention" | "incomplete";
+  items: {
+    id: string;
+    label: string;
+    required: boolean;
+    status: "ok" | "issue" | "missing" | "unverified";
+    detail: string;
+    document_ids: string[];
+    evidence?: { document_id: string; quote: string }[];
+  }[];
+  confirmations: string[];
+  next_step: string;
+  checked_at: string;
+  generation: { provider: string; model: string } | null;
 }
 export interface Citation {
   document_id: string;
@@ -218,6 +242,7 @@ export interface DraftInput {
   kind: string;
   parties: string;
   terms: string;
+  request_text?: string;
   mode?: "ai" | "template";
   consent?: boolean;
 }

@@ -1,0 +1,37 @@
+.procedure-workbench .procedure-card .try-procedure { display: inline-flex; align-items: center; gap: .4rem; min-height: 36px; align-self: center; }
+.procedure-workbench .procedure-card > .button.primary { margin-top: auto; }
+.procedure-workbench .checklist-panel { scroll-margin-top: 1rem; }
+.procedure-workbench .checklist-item { gap: 1rem; align-items: flex-start; }
+.procedure-file-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
+.procedure-file-actions .button { min-height: 38px; white-space: nowrap; }
+.procedure-file-actions input:disabled { cursor: wait; }
+.procedure-workbench .checklist-item-main { min-width: 0; flex: 1 1 330px; }
+.procedure-workbench .attached-documents button, .procedure-example-note p { overflow-wrap: anywhere; text-align: start; }
+.procedure-ungrouped { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; margin-top: 1rem; }
+.procedure-example-note, .readiness-verdict { display: flex; align-items: flex-start; gap: .8rem; padding: 1rem 1.25rem; margin: 1rem 0; background: #fff1bd; border-left: 4px solid #b78515; }
+.procedure-example-note svg, .readiness-verdict svg { flex: none; }
+.procedure-example-note p, .readiness-verdict p { margin: .3rem 0; }
+.procedure-declarations { margin: 1.25rem 0; padding: .8rem 1rem 1rem; border: 1px solid #dfcc9e; background: #fff8e6; }
+.procedure-declarations legend { font-weight: 700; padding-inline: .4rem; }
+.procedure-declarations p { margin: 0 0 .5rem; }
+.procedure-declarations label { display: flex; align-items: baseline; gap: .55rem; padding: .3rem 0; }
+.procedure-declarations small { color: #60513b; font-weight: 700; }
+.procedure-review { margin-top: 1.5rem; padding: 1.2rem; background: #fcf4dc; border: 1px solid #dbc991; border-top: 4px solid #a92025; }
+.procedure-review > h3, .procedure-official summary { display: flex; gap: .55rem; align-items: center; }
+.procedure-review > h3 { margin: 0; }
+.procedure-review .consent-field { background: #fffaf0; margin-block: .8rem; }
+.procedure-review > p:last-child { margin: .8rem 0 0; }
+.readiness-verdict { margin: .9rem 0; background: #fff4d2; border-color: #a46d0f; }
+.readiness-verdict h3 { font-size: 1.14rem; margin: 0; }
+.readiness-verdict.verdict-ready { color: #255137; border-color: #447c4e; background: #f0f6e7; }
+.readiness-verdict.verdict-needs_attention { color: #6a201f; border-color: #a92025; background: #fff0e8; }
+.procedure-official { margin-block: 1.3rem; }
+.procedure-official summary, .procedure-evidence summary { color: #7e1c20; cursor: pointer; font-weight: 650; }
+.procedure-evidence { margin-top: .4rem; }
+.procedure-evidence blockquote { margin: .6rem 0; padding-left: .8rem; border-left: 2px solid #b89142; overflow-wrap: anywhere; }
+.procedure-evidence cite { display: block; color: #645440; font-size: .86em; }
+@media (max-width: 760px) {
+  .procedure-workbench .checklist-item { flex-direction: column; }
+  .procedure-workbench .checklist-item-main { flex-basis: auto; }
+  .procedure-file-actions { justify-content: flex-start; }
+}

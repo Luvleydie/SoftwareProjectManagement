@@ -79,6 +79,37 @@ def codes(review):
     return {item['code'] for item in review['issues']}
 
 
+def test_pdf_preview_paginates_the_original_only_for_its_owner():
+    import pymupdf
+
+    with pymupdf.open() as pdf:
+        pdf.new_page(width=400, height=600).insert_text((30, 50), 'Primera pagina del expediente')
+        pdf.new_page(width=600, height=400).insert_text((30, 50), 'Segunda pagina del expediente')
+        content = pdf.tobytes()
+    with TestClient(app) as owner, TestClient(app) as other:
+        headers = account(owner)
+        case = create_case(owner, headers)
+        result = owner.post(f"/api/cases/{case['id']}/documents/upload", params={'name': 'dos-paginas.pdf'},
+                            content=content, headers={**headers, 'Content-Type': 'application/pdf'})
+        assert result.status_code == 201, result.text
+        resource = '/api/documents/' + result.json()['id']
+        preview = resource + '/preview'
+        assert other.get(preview).status_code == 401
+        account(other, 'Otra')
+        assert other.get(preview).status_code == 404
+        for page, shape in [(1, (800, 1200)), (2, (1200, 800))]:
+            response = owner.get(preview, params={'page': page})
+            assert response.status_code == 200
+            assert response.headers['x-page-count'] == '2'
+            assert response.headers['content-type'] == 'image/png'
+            assert response.headers['cache-control'] == 'no-store'
+            with Image.open(io.BytesIO(response.content)) as thumbnail:
+                assert thumbnail.size == shape
+        assert owner.get(preview, params={'page': 3}).status_code == 404
+        assert owner.get(preview, params={'page': 0}).status_code == 422
+        assert owner.get(resource + '/file').content == content
+
+
 def test_private_vault_sanitizes_files_and_separates_accounts(monkeypatch):
     use_scan(monkeypatch)
     with TestClient(app) as a, TestClient(app) as b:

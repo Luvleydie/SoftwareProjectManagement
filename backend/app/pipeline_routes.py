@@ -57,6 +57,7 @@ async def ingest_document(
     file: UploadFile = File(..., description='Archivo PDF, DOCX o TXT'),
     source_version_id: UUID | None = Query(None),
     case_id: UUID | None = Query(None),
+    requirement_id: str | None = Query(None, min_length=1, max_length=64),
     request: Request = None,
     db: Session = Depends(_db),
     user=Depends(_auth),
@@ -77,10 +78,10 @@ async def ingest_document(
         content = await file.read(MAX_UPLOAD_SIZE + 1)
     finally:
         await file.close()
-    return await ingest_content(content, file.filename or 'unknown', case_id, source_version_id, request, db, user)
+    return await ingest_content(content, file.filename or 'unknown', case_id, source_version_id, request, db, user, requirement_id)
 
 
-async def ingest_content(content, name, case_id, source_version_id, request, db, user):
+async def ingest_content(content, name, case_id, source_version_id, request, db, user, requirement_id=None):
     filename = name.replace('\\', '/').rsplit('/', 1)[-1]
     if not filename or len(filename) > 500 or any(ord(c) < 32 for c in filename):
         raise HTTPException(422, 'Nombre de archivo no válido.')
@@ -100,8 +101,12 @@ async def ingest_content(content, name, case_id, source_version_id, request, db,
 
     from .main import identity, owned, validate_publication, save_artifact
     from .records import DocumentFile, record_activity
-    if case_id:
-        owned(db, str(case_id), user.id, 'cases')
+    case = owned(db, str(case_id), user.id, 'cases') if case_id else None
+    if requirement_id:
+        from .catalog import get_procedure
+        procedure = get_procedure(case.data.get('procedure_id')) if case else None
+        if not procedure or requirement_id not in {item['id'] for item in procedure['requirements']}:
+            raise HTTPException(422, 'El requisito no pertenece al trámite seleccionado.')
     owner_id, token_hash = user.id, identity(request, db)[1].token_hash
 
     # Deduplicación rápida
@@ -170,6 +175,8 @@ async def ingest_content(content, name, case_id, source_version_id, request, db,
                         'mime_type': mime, 'created_at': now.isoformat(), 'ingestion_id': identifier,
                         'format': result['detected_type'], 'extraction_warnings': result.get('parse_warnings', [])}
             # Store literal passages with the source page or section for citations.
+            if requirement_id:
+                document['requirement_id'] = requirement_id
             sections = []
             for index, section in enumerate(result.get('sections', []), 1):
                 body = section['body'].strip()

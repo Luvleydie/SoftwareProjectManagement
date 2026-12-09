@@ -35,7 +35,7 @@ def main():
 
     import uvicorn
     from app import main as application
-    from app import workflows, legal, vector_search
+    from app import workflows, legal, vector_search, procedure_readiness
     from app.examples import EXAMPLES, example_fields, make_example_image
 
     generation = {'provider': 'test-fixture', 'model': 'prueba-mock-sin-red',
@@ -62,7 +62,18 @@ def main():
     def generate(_system, data, schema, **_kwargs):
         samples = data.get('example_passages', [])
         sample_ids = [p['passage_id'] for p in samples]
-        if schema is legal.RiskOutput:
+        if schema is procedure_readiness.ProcedureAssessment:
+            findings = []
+            for requirement in data['requirements']:
+                doc = next((d for d in data['documents'] if d['evidence_text'].strip()
+                            and (d['requirement_id'] == requirement['id'] or
+                                 (d['kind'] != 'other' and d['kind'] in requirement['accepted_kinds']))), None)
+                evidence = [{'document_id': doc['id'], 'quote': doc['evidence_text'].strip().splitlines()[-1][:150]}] if doc else []
+                findings.append({'requirement_id': requirement['id'], 'status': 'ok' if doc else 'missing',
+                                 'detail': 'Contenido leído en el documento de prueba.' if doc else 'Falta el documento del requisito.',
+                                 'evidence': evidence})
+            value = {'items': findings}
+        elif schema is legal.RiskOutput:
             sources = {p['document_id']: p['passage_id'] for p in data['official_legal_sources']}
             price = sources.get('official:lfpc-precios-cargos')
             value = {
@@ -94,6 +105,7 @@ def main():
     application.ai_status = status
     workflows.scan_image = scan
     legal.generate_json = generate
+    procedure_readiness.generate_json = generate
     vector_search.embed_texts = lambda texts, **_kwargs: [[1.0, 0.0, 0.0] for _ in texts]
     vector_search._key = lambda _config: 'mock-fixture-no-network'
     uvicorn.run(application.app, host='127.0.0.1', port=args.port, log_level='warning')

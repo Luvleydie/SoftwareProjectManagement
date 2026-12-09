@@ -8,7 +8,7 @@ import type {
   User, PracticeProfile,
   Workspace,
   Checklist, Procedure, Profile, HistoryEntry, HistoryCategory, OfficialSource, VectorIndexStatus,
-  CaseTask, ExtractionFields,
+  CaseTask, ExtractionFields, ReadinessReport,
   ExampleKit, DocumentReviewEntry,
 } from "./types";
 
@@ -66,6 +66,11 @@ export const api = {
   },
   chatExamples: () => request<ChatExamplesCatalog>("/chat/examples"),
   procedures: () => request<Procedure[]>("/procedures"),
+  openProcedureExample: (slug: string) => request<{ case_id: string; created: boolean }>(
+    `/procedures/${encodeURIComponent(slug)}/example`, { method: "POST" }),
+  readiness: (caseId: string) => request<ReadinessReport | null>(`/cases/${encodeURIComponent(caseId)}/readiness`),
+  reviewReadiness: (caseId: string, confirmations: string[], consent: boolean) => request<ReadinessReport>(
+    `/cases/${encodeURIComponent(caseId)}/readiness`, { method: "POST", body: JSON.stringify({ consent, confirmations }) }),
   legalSources: () => request<OfficialSource[]>("/legal-sources"),
   profile: () => request<Profile>("/profile"),
   saveProfile: (value: Profile) => request<Profile>("/profile", { method: "PUT", body: JSON.stringify(value) }),
@@ -89,11 +94,11 @@ export const api = {
   createTask: (caseId: string, value: Pick<CaseTask, "title" | "notes" | "due_date">) => request<CaseTask>(`/cases/${caseId}/tasks`, { method: "POST", body: JSON.stringify(value) }),
   updateTask: (task: CaseTask) => request<CaseTask>(`/cases/${task.case_id}/tasks/${task.id}`, { method: "PATCH", body: JSON.stringify({ title: task.title, notes: task.notes, due_date: task.due_date, completed: task.completed, expected_revision: task.revision }) }),
   deleteTask: (task: CaseTask) => request<void>(`/cases/${task.case_id}/tasks/${task.id}?expected_revision=${task.revision}`, { method: "DELETE" }),
-  async ingestDocument(caseId: string, file: File) {
+  async ingestDocument(caseId: string, file: File, requirementId?: string) {
     const body = new FormData();
     body.append("file", file);
     return request<{ document_id: string; workspace_document: Document }>(
-      `/pipeline/ingest?case_id=${encodeURIComponent(caseId)}`, { method: "POST", body },
+      `/pipeline/ingest?case_id=${encodeURIComponent(caseId)}${requirementId ? "&requirement_id=" + encodeURIComponent(requirementId) : ""}`, { method: "POST", body },
     );
   },
   health: () => request<ServiceHealth>("/health"),

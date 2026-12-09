@@ -113,11 +113,11 @@ try {
     await page
       .getByRole("button", { name: "Nuevo borrador", exact: true })
       .click();
-    await page.getByLabel("Partes involucradas").fill("Ana y proveedor");
+    await page.getByLabel("Quién escribe y a quién va dirigido").fill("Ana y proveedor");
     await page
-      .getByLabel("Condiciones conocidas")
+      .getByLabel("Hechos y referencias")
       .fill("Montaje el día 20. Importe pendiente de acuerdo.");
-    await page.getByRole("button", { name: "Crear ficha editable" }).click();
+    await page.getByRole("button", { name: "Crear borrador" }).click();
     const editor = page.getByLabel("Contenido editable");
     await editor.waitFor();
     const content = await editor.inputValue();

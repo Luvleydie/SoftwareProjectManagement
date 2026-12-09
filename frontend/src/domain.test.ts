@@ -33,6 +33,6 @@ describe("Política de evidencia preliminar", () => {
     const text = draftText("Recinto", demoWorkspace().cases[0], "", "");
     expect(text).toContain("[PENDIENTE:");
     expect(text).toContain("REVISIÓN PROFESIONAL REQUERIDA");
-    expect(text).toContain("No tiene fuentes jurídicas asociadas");
+    expect(text).toContain("Petición\n[PENDIENTE:");
   });
 });

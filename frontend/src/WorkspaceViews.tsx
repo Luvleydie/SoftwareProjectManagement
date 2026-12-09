@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import VectorIndexPanel from "./VectorIndexPanel";
 import CaseTasksPanel from "./CaseTasksPanel";
-import ExtractionEditor from "./ExtractionEditor";
+import { fileFormat, isPracticeFile } from "./DocumentOriginal";
 import ExampleDocuments from "./ExampleDocuments";
-import DocumentReviewHistory from "./DocumentReviewHistory";
+import type { FileTab } from "./DocumentFileDialog";
 import DocumentReviewBadge, { PhotoReceipt, reviewResult, type ReviewGroup } from "./DocumentReviewBadge";
 import {
   BookOpen,
@@ -32,7 +32,6 @@ import type {
   Workspace,
 } from "./types";
 import {
-  analyzeDocument,
   dateLabel,
   DISCLAIMER,
   downloadText,
@@ -42,7 +41,7 @@ import {
 import { ContextChips, Empty, Modal, Notice, SearchField } from "./components";
 import { api, API_MODE } from "./api";
 import ServiceStatus from "./ServiceStatus";
-import { DocumentReviewDialog, isPhotoDocument, PhotoUpload } from "./AccountWorkflows";
+import { DocumentReviewDialog, PhotoUpload } from "./AccountWorkflows";
 import { aiProviderLabel, isCloudAI, isKnownAI } from "./aiProvider";
 
 export function CasesView({
@@ -170,6 +169,7 @@ export function DocumentsView({
   data,
   initialDocumentId,
   onChatExamples,
+  onProcedures,
   onCreateCase,
   onImported,
   onSave,
@@ -183,6 +183,7 @@ export function DocumentsView({
   data: Workspace;
   initialDocumentId?: string;
   onChatExamples: () => void;
+  onProcedures: () => void;
   onCreateCase: () => void;
   onImported: (d: PrivateDocument) => void;
   onSave: (d: PrivateDocument) => Promise<void>;
@@ -195,8 +196,7 @@ export function DocumentsView({
 }) {
   const [search, setSearch] = useState("");
   const [opened, setOpened] = useState<PrivateDocument | null>(() => data.documents.find(d => d.id === initialDocumentId) || null);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [correcting, setCorrecting] = useState(false);
+  const [fileTab, setFileTab] = useState<FileTab>("original");
   const [busy, setBusy] = useState(false);
   const [photoUpload, setPhotoUpload] = useState<{ file?: File } | null>(null);
   const [recentPhotoId, setRecentPhotoId] = useState("");
@@ -206,8 +206,10 @@ export function DocumentsView({
   const [reviewFilter, setReviewFilter] = useState<ReviewGroup | "all">("all");
   const input = useRef<HTMLInputElement>(null);
   const query = normalizeSearch(search);
+  const caseNames = new Map(data.cases.map(item => [item.id, item.name]));
   const matches = data.documents
-    .filter(d => (!caseFilter || d.case_id === caseFilter) && normalizeSearch(d.name).includes(query))
+    .filter(d => (!caseFilter || d.case_id === caseFilter) &&
+      normalizeSearch(`${d.name} ${caseNames.get(d.case_id) || ""}`).includes(query))
     .map(doc => ({ doc, group: reviewResult(doc).group }));
   const documents = matches.filter(({ group }) => reviewFilter === "all" || group === reviewFilter);
   function chooseUploadCase(caseId: string) {
@@ -255,7 +257,7 @@ export function DocumentsView({
         onImported(imported.workspace_document);
         showNewText(imported.workspace_document.name);
         setOpened(imported.workspace_document);
-        setAnalyzing(false);
+        setFileTab("text");
         notify("Documento importado. Revisa el texto extraído antes de consultarlo con IA.");
         return;
       }
@@ -351,12 +353,17 @@ export function DocumentsView({
         />
       </div>}
       <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId && doc.case_id === uploadCase) ?? null} onOpen={setOpened} />
-      {API_MODE && <div className="example-entry"><span>Documentos de práctica</span>
-        <button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button>
-        <button className="button secondary" disabled={busy} onClick={onChatExamples}>Archivos de ejemplo para el chat</button>
+      {API_MODE && <div className="example-entry"><div className="sample-intro"><strong>Documentos de práctica</strong>
+        <span>Prueba una foto correcta, una con datos distintos y una vencida.</span></div>
+        <div className="file-example-tools">
+          <button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button>
+          <button className="text-button" disabled={busy} onClick={onProcedures}>Ver ejemplos por trámite</button>
+          <button className="text-button" disabled={busy} onClick={onChatExamples}>Archivos de ejemplo para el chat</button>
+        </div>
       </div>}
       {data.cases.length > 0 && <section className="document-register" aria-labelledby="document-register-title">
-        <h2 id="document-register-title">Archivo de documentos</h2>
+        <div className="file-shelf-heading"><h2 id="document-register-title">Archivo de documentos</h2>
+          <span>{documents.length} {documents.length === 1 ? "archivo" : "archivos"}</span></div>
         <div className="view-toolbar">
           <SearchField
             value={search}
@@ -394,20 +401,19 @@ export function DocumentsView({
           <div className="document-list">
             {documents.map(({ doc: d }) => (
               <div className="document-row" key={d.id}>
-                <span className="document-icon">
-                  <FileText size={23} />
+                <span className="file-type-icon" aria-hidden="true">
+                  {fileFormat(d) === "Foto" ? <Camera size={20} /> : <FileText size={20} />}<small>{fileFormat(d)}</small>
                 </span>
                 <button
                   className="document-title"
                   onClick={() => {
                     setOpened(d);
-                    setAnalyzing(false);
+                    setFileTab("original");
                   }}
                 >
-                  <strong>{d.name}</strong>
+                  <span className="document-file-name"><strong>{d.name}</strong>{isPracticeFile(d) && <small className="practice-file-mark">Ejemplo</small>}</span>
                   <span>
-                    {data.cases.find((c) => c.id === d.case_id)?.name} ·{" "}
-                    {Math.max(1, Math.ceil(d.size / 1024))} KB
+                    {caseNames.get(d.case_id)} · {Math.max(1, Math.ceil(d.size / 1024))} KB · {dateLabel(d.created_at)}
                   </span>
                 </button>
                 <DocumentReviewBadge document={d} />
@@ -415,7 +421,7 @@ export function DocumentsView({
                   className="button secondary"
                   onClick={() => {
                     setOpened(d);
-                    setAnalyzing(true);
+                    setFileTab("findings");
                   }}
                 >
                   Revisar
@@ -444,76 +450,26 @@ export function DocumentsView({
       </Notice>}
       {photoUpload && <PhotoUpload cases={data.cases} initialCase={uploadCase} initialFile={photoUpload.file} onClose={() => setPhotoUpload(null)} onSaved={async value => { await onRefresh(); chooseUploadCase(value.case_id); setRecentPhotoId(value.id); }} health={health} />}
       {examples && <ExampleDocuments health={health} onClose={() => setExamples(false)} onChanged={async caseId => { await onRefresh(); setChosenCase(caseId); setCaseFilter(caseId); setSearch(""); setReviewFilter("all"); }} />}
-      {opened && isPhotoDocument(opened) && <DocumentReviewDialog document={opened} onClose={() => setOpened(null)} onSaved={async value => { setOpened(value); await onRefresh(); }} health={health} />}
-      {opened && !isPhotoDocument(opened) && (
-        <Modal title={opened.name} onClose={() => { if (!correcting) setOpened(null); }} wide>
-          <div className="document-tabs">
-            <button
-              className={!analyzing ? "selected" : ""}
-              onClick={() => setAnalyzing(false)}
-            >
-              Texto del documento
-            </button>
-            <button
-              className={analyzing ? "selected" : ""}
-              onClick={() => setAnalyzing(true)}
-            >
-              Revisión de fragmentos
-            </button>
-          </div>
-          {analyzing ? (
-            <>
-              <p className="form-intro">
-                Búsqueda por palabras clave. Los resultados son pasajes
-                literales que necesitan revisión, no conclusiones de IA.
-              </p>
-              <div className="findings">
-                {analyzeDocument(opened).map((c) => (
-                  <section key={c.title}>
-                    <h3>{c.title}</h3>
-                    {c.matches.length ? (
-                      c.matches.map((m) => (
-                        <blockquote key={m.locator}>
-                          <span>{m.locator} · Documento privado</span>
-                          {m.text}
-                        </blockquote>
-                      ))
-                    ) : (
-                      <p className="muted small">
-                        No detectado por esta búsqueda. No significa que no
-                        exista.
-                      </p>
-                    )}
-                  </section>
-                ))}
-              </div>
-            </>
-          ) : (
-            <pre className="document-text">{opened.text}</pre>
-          )}
-          {API_MODE && <ExtractionEditor document={opened} disabled={correcting} onBusy={setCorrecting} onSaved={async value => { setOpened(value); await onRefresh(); }} />}
-          <DocumentReviewHistory document={opened} />
-          <div className="modal-actions">
-            {API_MODE && <a className="button secondary" href={`/api/documents/${opened.id}/file`} download><Download size={16} /> Descargar original</a>}
-            <button
-              className="button secondary"
-              onClick={() => downloadText(opened.name.replace(/\.[^.]+$/, "") + ".txt", opened.text)}
-            >
-              <Download size={16} /> Descargar texto
-            </button>
-            <button className="button primary" disabled={correcting} onClick={() => setOpened(null)}>
-              Cerrar
-            </button>
-          </div>
-        </Modal>
-      )}
+      {opened && <DocumentReviewDialog key={opened.id} document={opened} initialTab={fileTab}
+        onClose={() => setOpened(null)} onSaved={async value => { setOpened(value); await onRefresh(); }} health={health} />}
     </>
   );
+}
+
+const draftPurposes = [
+  { kind: "Solicitud de aclaración", procedure: "curp-correccion", purpose: "Explica qué dato cambia entre dos documentos y pide que lo revisen.", facts: "¿Qué dice cada documento y en qué dato difieren?", request: "Solicito que revisen mi segundo apellido con los documentos que aporto." },
+  { kind: "Solicitud de seguimiento", procedure: "acta-nacimiento", purpose: "Pide el estado de una solicitud que ya tiene folio o comprobante.", facts: "¿Cuándo hiciste la solicitud y qué indica el último comprobante?", request: "Quisiera conocer el estado de mi solicitud y el siguiente paso." },
+  { kind: "Descripción de hechos para queja", procedure: "queja-profeco", purpose: "Ordena lo que ocurrió en una compra y la solución que pides al proveedor.", facts: "¿Qué se ofreció, qué recibiste y qué muestra tu ticket?", request: "Solicito una aclaración del cobro y una respuesta por escrito." },
+];
+
+function suggestedDraft(procedure?: string | null) {
+  return draftPurposes.find(item => item.procedure === procedure) ?? draftPurposes[0];
 }
 
 export function DraftsView({
   data,
   initialDraftId,
+  initialCaseId,
   onCreateCase,
   onSave,
   onGenerate,
@@ -524,6 +480,7 @@ export function DraftsView({
 }: {
   data: Workspace;
   initialDraftId?: string;
+  initialCaseId?: string;
   onCreateCase: () => void;
   onSave: (d: Draft) => Promise<Draft>;
   onGenerate: (d: DraftInput) => Promise<Draft>;
@@ -532,12 +489,26 @@ export function DraftsView({
   onHistory: (id: string) => Promise<Draft[]>;
   health: ServiceHealth | null;
 }) {
-  const [create, setCreate] = useState(false);
+  const initialCase = data.cases.find(c => c.id === initialCaseId);
+  const [create, setCreate] = useState(!!initialCase);
   const [opened, setOpened] = useState<Draft | null>(() => data.drafts.find(d => d.id === initialDraftId) || null);
-  const [caseId, setCaseId] = useState(data.cases[0]?.id || "");
-  const [kind, setKind] = useState("Solicitud de aclaración");
+  const [caseId, setCaseId] = useState(initialCase?.id || data.cases[0]?.id || "");
+  const [kind, setKind] = useState(suggestedDraft(initialCase?.procedure_id).kind);
   const [parties, setParties] = useState("");
   const [terms, setTerms] = useState("");
+  const [requestText, setRequestText] = useState("");
+  const [filterCase, setFilterCase] = useState("");
+  const [search, setSearch] = useState("");
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const purpose = draftPurposes.find(item => item.kind === kind) ?? draftPurposes[0];
+  const normalizedSearch = normalizeSearch(search.trim());
+  const visibleDrafts = data.drafts.filter(d => (!filterCase || filterCase === d.case_id)
+    && normalizeSearch(d.title + " " + d.text).includes(normalizedSearch))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const savedText = data.drafts.find(d => d.id === opened?.id)?.text;
+  const dirty = !!opened && savedText !== undefined && opened.text !== savedText;
+  const pendingFields = Array.from((opened?.text ?? "").matchAll(/\[PENDIENTE\s*:[^\]]+\]/gi));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<"ai" | "template">("template");
@@ -550,6 +521,32 @@ export function DraftsView({
   const [historyBusy, setHistoryBusy] = useState(false);
   const historyRequest = useRef(0);
   const [preview, setPreview] = useState<Draft | null>(null);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  function chooseCase(id: string) {
+    setCaseId(id);
+    const selected = data.cases.find(c => c.id === id);
+    setKind(suggestedDraft(selected?.procedure_id).kind);
+  }
+  function startDraft() {
+    chooseCase(filterCase || data.cases[0]?.id || "");
+    setParties(""); setTerms(""); setRequestText(""); setMode("template"); setConsent(false);
+    setError(""); setCreate(true);
+  }
+  function closeEditor() {
+    historyRequest.current++;
+    setHistoryBusy(false); setConfirmDiscard(false); setOpened(null);
+  }
+  function selectNextField() {
+    const el = editor.current;
+    if (!el || !pendingFields.length) return;
+    const next = pendingFields.find(match => match.index >= el.selectionEnd) ?? pendingFields[0];
+    el.focus(); el.setSelectionRange(next.index, next.index + next[0].length);
+  }
   useEffect(() => {
     if (!data.cases.some((c) => c.id === caseId)) setCaseId(data.cases[0]?.id ?? "");
   }, [data.cases, caseId]);
@@ -568,11 +565,12 @@ export function DraftsView({
     setBusy(true);
     setError("");
     try {
-      const draft = await onGenerate({ case_id: caseId, kind, parties, terms, mode, consent });
+      const draft = await onGenerate({ case_id: caseId, kind, parties, terms, request_text: requestText, mode, consent });
       setCreate(false);
       setOpened(draft);
       setVersions(null); setPreview(null);
-      notify(draft.generation ? "Borrador generado por IA y guardado." : "Ficha editable creada.");
+      setConfirmDiscard(false);
+      notify(draft.generation ? "Borrador generado por IA y guardado." : "Borrador creado. Ya puedes editarlo.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -585,6 +583,7 @@ export function DraftsView({
     try {
       const saved = await onSave(value);
       setOpened(saved);
+      setConfirmDiscard(false);
       setVersions(null); setPreview(null);
       setCreate(false);
       notify("Versión guardada.");
@@ -597,19 +596,24 @@ export function DraftsView({
   }
   return (
     <>
+      {data.drafts.length > 0 && <p className="draft-purpose">Usa un borrador para pedir una aclaración, dar seguimiento a un trámite o preparar una queja. Solo tú decides cuándo compartir el escrito.</p>}
       {data.drafts.length > 0 && <div className="view-toolbar draft-toolbar">
-        <span>{data.drafts.length} {data.drafts.length === 1 ? "borrador guardado" : "borradores guardados"}</span>
+        <SearchField value={search} onChange={setSearch} placeholder="Buscar en mis borradores…" />
+        <select aria-label="Filtrar borradores por expediente" value={filterCase} onChange={e => setFilterCase(e.target.value)}>
+          <option value="">Todos los expedientes</option>
+          {data.cases.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
         <button
           className="button primary"
           disabled={!data.cases.length}
-          onClick={() => { setError(""); setCreate(true); }}
+          onClick={startDraft}
         >
           <Plus size={17} /> Nuevo borrador
         </button>
       </div>}
-      {data.drafts.length ? (
+      {visibleDrafts.length ? (
         <div className="case-cards">
-          {data.drafts.map((d) => (
+          {visibleDrafts.map((d) => (
             <article className="event-card draft-card" key={d.id}>
               <div className="section-heading">
                 <span className="case-icon">
@@ -621,7 +625,8 @@ export function DraftsView({
               <p className="muted small">
                 {data.cases.find((c) => c.id === d.case_id)?.name}
               </p>
-              <p className="draft-excerpt">{d.text.slice(0, 180)}…</p>
+              <p className="draft-excerpt">{d.text.split(/\r?\n/).find(line => line.trim().length > 45 && !line.startsWith("BORRADOR") && !line.startsWith("[PENDIENTE"))?.slice(0, 180) || d.kind}</p>
+              <p className="small muted">Actualizado el {dateLabel(d.updated_at)}</p>
               {d.generation && <p className="small muted">IA · {d.generation.model}</p>}
               <div className="event-actions">
                 <button
@@ -641,12 +646,14 @@ export function DraftsView({
             </article>
           ))}
         </div>
+      ) : data.drafts.length ? (
+        <Empty title="No encontramos ese borrador" description="Prueba otro nombre o expediente." action={<button className="button secondary" onClick={() => { setSearch(""); setFilterCase(""); }}>Limpiar filtros</button>} />
       ) : (
         <section className="draft-jacket" aria-labelledby="first-draft-heading">
           <div className="draft-paper">
             <h2 id="first-draft-heading"><span>Tu primer</span> borrador</h2>
-            <p>{data.cases.length ? "Elige un expediente y redacta tu escrito. Cada versión queda guardada." : "Crea un expediente para empezar a redactar y guardar tus versiones."}</p>
-            {data.cases.length ? <button className="button primary" onClick={() => { setError(""); setCreate(true); }}><FilePenLine size={17} /> Nuevo borrador</button>
+            <p>Prepara una aclaración, un seguimiento o una queja. Puedes corregir el texto, recuperar versiones y descargarlo cuando quieras compartirlo.</p>
+            {data.cases.length ? <button className="button primary" onClick={startDraft}><FilePenLine size={17} /> Nuevo borrador</button>
               : <button className="button primary" onClick={onCreateCase}><FolderOpen size={17} /> Crear expediente</button>}
           </div>
           <div className="draft-keyart" aria-hidden="true"><img src="/series/kim-wexler-s6.jpg" alt="" /></div>
@@ -666,8 +673,8 @@ export function DraftsView({
           >
             <p className="form-intro">
               {API_MODE && mode === "ai"
-                ? "La IA redactará un borrador usando el contexto de tu expediente, las partes y las condiciones indicadas. Revísalo antes de utilizarlo."
-                : "Se creará una ficha a partir de tus datos. Los campos no resueltos quedarán marcados como pendientes."}
+                ? "La IA prepara un escrito con los hechos y la petición que indiques. Podrás editarlo antes de compartirlo."
+                : "La plantilla usa tus datos y marca lo que falte para que lo completes en el editor."}
             </p>
             <fieldset className="generation-fields" disabled={busy}>
             <div className="form-grid">
@@ -683,7 +690,7 @@ export function DraftsView({
                 <select
                   required
                   value={caseId}
-                  onChange={(e) => setCaseId(e.target.value)}
+                  onChange={(e) => chooseCase(e.target.value)}
                 >
                   {data.cases.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -695,22 +702,12 @@ export function DraftsView({
               <label className="field">
                 Tipo de escrito
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  {[
-                    "Solicitud de aclaración",
-                    "Descripción de hechos para queja",
-                    "Preguntas para asesoría legal",
-                    "Uso de recinto",
-                    "Servicio de catering",
-                    "Participación de artista",
-                    "Equipo y producción",
-                    "Otro acuerdo",
-                  ].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
+                  {draftPurposes.map(item => <option key={item.kind}>{item.kind}</option>)}
                 </select>
+                <span className="small muted">{purpose.purpose}</span>
               </label>
               <label className="field full">
-                Partes involucradas
+                Quién escribe y a quién va dirigido
                 <input
                   maxLength={1000}
                   value={parties}
@@ -719,18 +716,21 @@ export function DraftsView({
                 />
               </label>
               <label className="field full">
-                Condiciones conocidas
+                Hechos y referencias
                 <textarea
                   rows={4}
                   maxLength={10000}
                   value={terms}
                   onChange={(e) => setTerms(e.target.value)}
-                  placeholder="Describe el servicio, fechas, importes y lo que ya han acordado."
+                  placeholder={purpose.facts}
                 />
+              </label>
+              <label className="field full">Qué quieres pedir
+                <textarea rows={2} maxLength={2000} value={requestText} onChange={e => setRequestText(e.target.value)} placeholder={purpose.request} />
               </label>
             </div>
             </fieldset>
-            {cloudDraft && <label className="consent-field"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar a {aiProviderLabel(provider)} el contexto de este expediente, las partes y las condiciones para preparar el borrador.</span></label>}
+            {cloudDraft && <label className="consent-field"><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} /><span>Autorizo enviar a {aiProviderLabel(provider)} los datos del expediente y de este formulario para redactar el borrador.</span></label>}
             {busy && API_MODE && mode === "ai" && (
               <p className="generation-progress" role="status">La IA está redactando el borrador. Esto puede tardar unos minutos.</p>
             )}
@@ -747,7 +747,7 @@ export function DraftsView({
               </button>
               <button className="button primary" disabled={busy || (mode === "ai" && !providerReady) || (cloudDraft && !consent)}>
                 {busy && <LoaderCircle size={16} className="is-spinning" />}
-                {busy ? "Preparando…" : API_MODE && mode === "ai" ? "Generar borrador con IA" : "Crear ficha editable"}
+                {busy ? "Preparando…" : API_MODE && mode === "ai" ? "Generar borrador con IA" : "Crear borrador"}
               </button>
             </div>
           </form>
@@ -756,7 +756,7 @@ export function DraftsView({
       {opened && (
         <Modal title={opened.title} onClose={() => {
           if (busy) return;
-          historyRequest.current++; setHistoryBusy(false); setOpened(null);
+          if (dirty) setConfirmDiscard(true); else closeEditor();
         }} wide>
           <div className="editor-meta">
             <span className="status amber">BORRADOR PRELIMINAR</span>
@@ -787,13 +787,14 @@ export function DraftsView({
               </button>
             </div>}
           </div>}
-          <Notice>
-            Las ediciones manuales no tienen respaldo jurídico automático.
-            Conserva los campos pendientes para la revisión profesional.
-          </Notice>
+          {pendingFields.length > 0 && <div className="draft-pending">
+            <span>{pendingFields.length} {pendingFields.length === 1 ? "dato por completar" : "datos por completar"}</span>
+            <button type="button" className="text-button" disabled={busy} onClick={selectNextField}>Ir al siguiente dato</button>
+          </div>}
           <label className="field">
             <span>Contenido editable</span>
             <textarea
+              ref={editor}
               className="draft-editor"
               value={opened.text}
               maxLength={100000}
@@ -802,13 +803,19 @@ export function DraftsView({
             />
           </label>
           {error && <p className="form-error" role="alert">{error}</p>}
+          {dirty && <p className="small" role="status">Tienes cambios sin guardar.</p>}
+          {confirmDiscard && <div className="draft-discard" role="alert">
+            <strong>¿Cerrar sin guardar tus cambios?</strong>
+            <button className="button secondary" onClick={() => setConfirmDiscard(false)}>Seguir editando</button>
+            <button className="text-button" onClick={closeEditor}>Descartar cambios</button>
+          </div>}
           <div className="modal-actions">
             <button
               className="button secondary"
               onClick={() =>
                 downloadText(
                   `${opened.title}.txt`,
-                  `${opened.text}${opened.generation ? `\n\nModelo: ${opened.generation.model} (${opened.generation.provider}). Generado: ${opened.generation.generated_at}.` : ""}\n\n${DISCLAIMER}`,
+                  `${opened.text}${opened.generation ? `\n\nModelo: ${opened.generation.model} (${opened.generation.provider}).` : ""}${opened.text.includes(DISCLAIMER) ? "" : "\n\n" + DISCLAIMER}`,
                 )
               }
             >
@@ -816,7 +823,7 @@ export function DraftsView({
             </button>
             <button
               className="button primary"
-              disabled={busy || historyBusy || !opened.text.trim()}
+              disabled={busy || historyBusy || !dirty || !opened.text.trim()}
               onClick={() =>
                 void save({
                   ...opened,

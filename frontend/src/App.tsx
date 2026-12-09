@@ -29,7 +29,8 @@ import {
 import { Modal } from "./components";
 import ServiceStatus from "./ServiceStatus";
 import SaulBrand from "./SaulBrand";
-import { ProceduresView, ProfileView, MexicoSourcesView } from "./AccountWorkflows";
+import ProceduresView from "./ProceduresView";
+import { ProfileView, MexicoSourcesView } from "./AccountWorkflows";
 import HistoryView from "./HistoryView";
 import type { HistoryTarget } from "./types";
 
@@ -186,7 +187,16 @@ export default function App() {
               onAsk={w.askAbout}
             />
           )}
-          {view === "tramites" && <ProceduresView data={data} onSaveCase={w.saveCase} onRefresh={w.refreshWorkspace} notify={w.notify} onProfile={() => navigate("perfil")} health={w.health} />}
+          {view === "tramites" && <ProceduresView
+            data={data} health={w.health} practiceProfile={!!w.user?.demo_profile}
+            onSaveCase={w.saveCase} onRefresh={w.refreshWorkspace} notify={w.notify}
+            onProfile={() => navigate("perfil")} onStartDraft={caseId => navigate("borradores", { type: "case", id: caseId })}
+            onGuide={async procedure => {
+              const question = `Para el trámite «${procedure.title}», ¿qué necesito, qué es opcional y cuál es el siguiente paso?`;
+              const answer = await w.submitQuery(question, "", [], "ai", undefined, true, "guia-" + procedure.id);
+              if (window.location.hash === "#tramites") w.openChat("", "", false, answer.conversation_id || answer.id);
+            }}
+          />}
           {view === "perfil" && <ProfileView onRefresh={w.refreshWorkspace} />}
           {view === "historial" && <HistoryView data={data} onOpen={openHistoryTarget} onRefreshWorkspace={w.refreshWorkspace} />}
           {view === "documentos" && (
@@ -194,6 +204,7 @@ export default function App() {
               data={data}
               initialDocumentId={w.historyTarget?.type === "document" ? w.historyTarget.id : undefined}
               onChatExamples={() => w.openChat("", "", true)}
+              onProcedures={() => navigate("tramites")}
               onCreateCase={w.createCase}
               onImported={w.rememberDocument}
               onSave={w.saveDocument}
@@ -209,6 +220,7 @@ export default function App() {
             <DraftsView
               data={data}
               initialDraftId={w.historyTarget?.type === "draft" ? w.historyTarget.id : undefined}
+              initialCaseId={w.historyTarget?.type === "case" ? w.historyTarget.id : undefined}
               onCreateCase={w.createCase}
               onSave={w.saveDraft}
               onGenerate={w.generateDraft}

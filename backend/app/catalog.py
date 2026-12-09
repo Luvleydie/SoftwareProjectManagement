@@ -81,6 +81,11 @@ PROCEDURES = [
             'CURP o nombre completo, fecha y lugar de nacimiento de la persona registrada.',
             'Medio de pago en línea para la copia digital. El importe depende de la entidad.',
         ],
+        'confirmations': [
+            {'id': 'llave-mx', 'label': 'Puedo entrar a mi cuenta Llave MX.'},
+            {'id': 'datos-busqueda', 'label': 'Tengo la CURP o el nombre completo, la fecha y el lugar de nacimiento.'},
+            {'id': 'medio-pago', 'label': 'Tengo un medio para el pago en línea o ya realicé el pago.'},
+        ],
         'requirements': [
             {'id': 'curp-apoyo', 'label': 'Foto de la CURP o del acta', 'description': 'Sirve para comparar la captura de los datos de búsqueda con el documento que tienes a mano.', 'required': False, 'accepted_kinds': ['curp', 'birth_certificate']},
             {'id': 'pago', 'label': 'Comprobante del pago, si ya lo hiciste', 'description': 'Guárdalo como respaldo. Confirma el importe y el medio de pago en el portal oficial de la autoridad.', 'required': False, 'accepted_kinds': ['receipt']},

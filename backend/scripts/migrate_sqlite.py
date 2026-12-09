@@ -21,7 +21,7 @@ sys.path.insert(0, str(BACKEND))
 from app.database import engine  # noqa: E402
 from app.main import Artifact, Base, DraftVersion, UserRow  # noqa: E402
 from app.models import LegalSource, SourceVersion  # noqa: E402
-from app.records import ActivityRow, ActivityResource, DocumentFile, ProfileRow, DocumentReviewRow  # noqa: E402
+from app.records import ActivityRow, ActivityResource, DocumentFile, ProfileRow, DocumentReviewRow, ProcedureReviewRow  # noqa: E402
 from app.pipeline_models import IngestedDocument  # noqa: E402
 from app.practice_profiles import HistorySeed  # noqa: E402
 from app.vector_models import VectorDocument  # noqa: E402
@@ -29,7 +29,7 @@ from app.vector_models import VectorDocument  # noqa: E402
 
 # Parent tables precede their children. Composite and non-id keys are supported.
 MODELS = (UserRow, Artifact, ProfileRow, DocumentFile, ActivityRow, ActivityResource, DocumentReviewRow,
-          DraftVersion, LegalSource, SourceVersion, IngestedDocument, VectorDocument, HistorySeed)
+          DraftVersion, LegalSource, SourceVersion, IngestedDocument, VectorDocument, HistorySeed, ProcedureReviewRow)
 
 
 def _copy_data(sqlite: Engine, target: Engine) -> dict[str, int]:

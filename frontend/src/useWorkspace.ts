@@ -223,7 +223,7 @@ export function useWorkspace() {
       // The generation endpoint persists the first version atomically.
       saved = await api.generateDraft(value);
     } else {
-      const text = draftText(value.kind, context, value.parties, value.terms);
+      const text = draftText(value.kind, context, value.parties, value.terms, value.request_text);
       saved = {
         id: id(),
         case_id: value.case_id,

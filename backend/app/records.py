@@ -43,6 +43,14 @@ class ActivityResource(Base):
     activity = relationship(ActivityRow)
 
 
+class ProcedureReviewRow(Base):
+    """Latest orientation for one case. The input fingerprint guards against stale results."""
+    __tablename__ = 'procedure_reviews'
+    case_id = Column(String(36), ForeignKey('artifacts.id', ondelete='CASCADE'), primary_key=True)
+    fingerprint = Column(String(64), nullable=False)
+    data = Column(JSON, nullable=False)
+
+
 class DocumentReviewRow(Base):
     __tablename__ = 'document_reviews'
     id = Column(String(36), primary_key=True)

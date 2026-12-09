@@ -1,6 +1,8 @@
 """Authenticated profile, document vault and guided procedure endpoints."""
 import re
 from datetime import date, datetime, timezone
+from pathlib import PurePosixPath
+from urllib.parse import quote
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -9,7 +11,7 @@ from sqlalchemy import select
 
 from .ai import AIError
 from .catalog import PROCEDURES, LEGAL_SOURCES, get_procedure
-from .document_review import DocumentKind, sanitize_image, scan_image, compare_document
+from .document_review import DocumentKind, sanitize_image, scan_image, compare_document, is_sample
 from .activity import Category, account_history
 from .records import ProfileRow, DocumentFile, DocumentReviewRow, record_activity
 from .main import Artifact, db_session, identity, owned, save_artifact, validate_publication, lock_case
@@ -104,11 +106,9 @@ def profile_data(db, user):
 
 
 def comparison_profile(db, user, case_id, document):
-    if not document.get('example'):
-        return profile_data(db, user)
     case = owned(db, case_id, user.id, 'cases')
-    if case.data.get('example_kit') and case.data.get('example_profile'):
-        return dict(case.data['example_profile'])
+    if case.data.get('procedure_example') or (document.get('example') and case.data.get('example_kit')):
+        return {**(case.data.get('example_profile') or {}), 'practice_reference': True}
     return profile_data(db, user)
 
 
@@ -189,8 +189,9 @@ def put_profile(body: ProfileInput, auth=Depends(identity), db=Depends(db_sessio
     documents = list(db.scalars(select(Artifact).where(Artifact.owner_id == auth[0].id, Artifact.kind == 'documents')))
     for document in documents:
         if 'scan' in document.data:
-            if document.data.get('example'):
-                continue  # practice has its own immutable reference, not the real profile
+            case = db.get(Artifact, document.case_id)
+            if document.data.get('example') or (case and case.data.get('procedure_example')):
+                continue  # practice has its own reference
             peers = [d.data for d in documents if d.case_id == document.case_id]
             document.data = {**document.data, 'review': compare_document(document.data, data, peers)}
             record_document_review(db, auth[0].id, document.data, 'compare')
@@ -248,15 +249,39 @@ def document_file(document_id: UUID, auth=Depends(identity), db=Depends(db_sessi
     document = owned(db, str(document_id), auth[0].id, 'documents')
     blob = db.get(DocumentFile, str(document_id))
     if blob and blob.owner_id == auth[0].id:
-        extension = {'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'text/plain': 'txt'}.get(blob.mime_type, 'jpg')
-        disposition = 'inline' if blob.mime_type.startswith('image/') else 'attachment'
-        return Response(blob.content, media_type=blob.mime_type, headers={
-            'Content-Disposition': f'{disposition}; filename="documento-{document_id}.{extension}"',
-            'Content-Security-Policy': "default-src 'none'; sandbox"})
-    if document.data.get('name', '').lower().endswith('.txt'):
-        return Response(document.data['text'], media_type='text/plain; charset=utf-8',
-                        headers={'Content-Disposition': f'attachment; filename="documento-{document_id}.txt"'})
-    raise HTTPException(404, 'No hay foto guardada para este documento.')
+        mime_type, content = blob.mime_type, blob.content
+    elif document.data.get('name', '').lower().endswith('.txt'):
+        mime_type = 'text/plain'
+        content = (document.data.get('original_extraction') or {}).get('text', document.data['text'])
+    else:
+        raise HTTPException(404, 'El archivo original ya no está disponible.')
+    extension = {'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+                 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'text/plain': 'txt'}.get(mime_type, 'bin')
+    # A camera upload may be normalized to JPEG, while its display name still ends in PNG.
+    name = PurePosixPath(document.data.get('name', '').replace('\\', '/')).stem
+    name = re.sub(r'[\x00-\x1f\x7f]', '', name).strip(' .') or 'documento'
+    filename = quote(f'{name}.{extension}', safe='')
+    disposition = 'inline' if mime_type.startswith('image/') else 'attachment'
+    return Response(content, media_type=mime_type, headers={
+        'Content-Disposition': f"{disposition}; filename=\"documento-{document_id}.{extension}\"; filename*=UTF-8''{filename}",
+        'Content-Security-Policy': "default-src 'none'; sandbox"})
+
+
+@router.get('/documents/{document_id}/preview')
+def preview_pdf_page(document_id: UUID, page: int = Query(1, ge=1), auth=Depends(identity), db=Depends(db_session)):
+    """Render one private PDF page locally, including on browsers without a PDF viewer."""
+    from .pdf_preview import render_page
+
+    owned(db, str(document_id), auth[0].id, 'documents')
+    blob = db.get(DocumentFile, str(document_id))
+    if not blob or blob.owner_id != auth[0].id:
+        raise HTTPException(404, 'El archivo original ya no está disponible.')
+    if blob.mime_type != 'application/pdf':
+        raise HTTPException(415, 'La vista por páginas está disponible para archivos PDF.')
+    content = blob.content
+    db.rollback()
+    image, pages = render_page(content, page)
+    return Response(image, media_type='image/png', headers={'X-Page-Count': str(pages)})
 
 
 @router.post('/documents/{document_id}/reanalyze')
@@ -344,10 +369,13 @@ def checklist(case_id: UUID, auth=Depends(identity), db=Depends(db_session)):
     case = owned(db, str(case_id), auth[0].id, 'cases')
     procedure = get_procedure(case.data.get('procedure_id'))
     documents = document_peers(db, auth[0].id, str(case_id))
-    data = profile_data(db, auth[0])
+    practice = bool(case.data.get('procedure_example') or auth[0].password_hash.startswith('!practice:'))
+    documents = [d for d in documents if not d.get('example') and (practice or not is_sample(d))]
+    data = case.data.get('example_profile') if case.data.get('procedure_example') else profile_data(db, auth[0])
     items = []
     for requirement in (procedure or {}).get('requirements', []):
-        matching = [d for d in documents if not d.get('example') and d.get('kind') in requirement['accepted_kinds']]
+        matching = [d for d in documents if (d.get('requirement_id') == requirement['id'] if d.get('requirement_id')
+                    else d.get('kind') in requirement['accepted_kinds'] and (d['kind'] != 'other' or 'scan' in d))]
         # Kind selected by the user is insufficient: a readable consistent scan is needed.
         clean = [d for d in matching if compare_document(d, data, documents)['status'] == 'observed']
         status = 'provided' if clean else 'needs_review' if matching else 'missing'
@@ -356,5 +384,5 @@ def checklist(case_id: UUID, auth=Depends(identity), db=Depends(db_session)):
     missing = sum(i['required'] and i['status'] == 'missing' for i in items)
     review = sum(i['status'] == 'needs_review' for i in items)
     return {'procedure': procedure, 'items': items, 'missing_required': missing, 'needs_review': review,
-            'ready': bool(procedure) and missing == 0 and review == 0,
+            'ready': bool(procedure) and not procedure.get('confirmations') and missing == 0 and review == 0,
             'disclaimer': 'Lista de preparación preliminar. Los requisitos pueden depender del caso y la autoridad. Una foto no sustituye originales ni acredita autenticidad; confirma en la fuente oficial antes de presentar.'}

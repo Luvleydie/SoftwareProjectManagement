@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, FileCheck2, FileWarning, Upload, LoaderCircle, ExternalLink, Check } from "lucide-react";
 import { api, API_MODE } from "./api";
-import type { Case, Checklist, Document as PrivateDocument, OfficialSource, Procedure, Profile, ServiceHealth, Workspace } from "./types";
-import { blankCase, dateLabel } from "./domain";
-import { Empty, Modal, Notice } from "./components";
-import CaseForm from "./CaseForm";
-import ProcedureRequirements from "./ProcedureRequirements";
+import type { Case, Document as PrivateDocument, OfficialSource, Profile, ServiceHealth } from "./types";
+import { dateLabel } from "./domain";
+import { Modal, Notice } from "./components";
 import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import ExtractionEditor from "./ExtractionEditor";
-import CaseTasksPanel from "./CaseTasksPanel";
 import DocumentReviewHistory from "./DocumentReviewHistory";
-import { PhotoReceipt, ReviewStamp } from "./DocumentReviewBadge";
+import DocumentOriginal from "./DocumentOriginal";
+import DocumentFileDialog, { type FileTab } from "./DocumentFileDialog";
+import { ReviewStamp } from "./DocumentReviewBadge";
 
 export const documentKinds: Record<string, string> = { identification: "Identificación", birth_certificate: "Acta de nacimiento", curp: "Constancia CURP", address_proof: "Comprobante de domicilio", receipt: "Recibo o comprobante de compra", contract: "Contrato", other: "Otro documento" };
 export function isPhotoDocument(document: PrivateDocument) { return document.mime_type?.startsWith("image/") === true; }
@@ -116,7 +115,7 @@ export function PhotoUpload({ cases, initialCase = "", initialKind = "identifica
   </Modal>;
 }
 
-export function DocumentReviewDialog({ document, onClose, onSaved, health }: { document: PrivateDocument; onClose: () => void; onSaved: (value: PrivateDocument) => Promise<void>; health: ServiceHealth | null }) {
+export function DocumentReviewDialog({ document, initialTab, onClose, onSaved, health }: { document: PrivateDocument; initialTab?: FileTab; onClose: () => void; onSaved: (value: PrivateDocument) => Promise<void>; health: ServiceHealth | null }) {
   const [value, setValue] = useState(document);
   const [sequence, setSequence] = useState(0);
   const [consent, setConsent] = useState(false);
@@ -147,17 +146,11 @@ export function DocumentReviewDialog({ document, onClose, onSaved, health }: { d
     setSequence(previous => previous + 1);
     await onSaved(next);
   }
-  if (!isPhotoDocument(value)) return <Modal title={value.name} onClose={() => { if (!busy) onClose(); }} wide>
-    <p className="form-intro">Texto extraído del documento. Comprueba que la extracción esté completa antes de usarlo en una consulta.</p>
-    <pre className="document-text">{value.text}</pre>
-    <ExtractionEditor document={value} disabled={busy} onBusy={setBusy} onSaved={acceptReview} />
-    <DocumentReviewHistory document={value} />
-    <div className="modal-actions"><a className="button secondary" href={`/api/documents/${value.id}/file`} download>Descargar original</a><button className="button primary" disabled={busy} onClick={onClose}>Cerrar</button></div>
-  </Modal>;
+  if (!isPhotoDocument(value)) return <DocumentFileDialog document={value} initialTab={initialTab} onClose={onClose} onSaved={acceptReview} />;
   return <Modal title={value.name} onClose={() => { if (!busy) onClose(); }} wide>
     {value.example && <p className="example-note"><strong>Documento ficticio · {value.example.title}</strong><span>Esperado: {value.example.expected}. Se compara con el titular de ejemplo.</span></p>}
     <div className="review-layout">
-      <a className="saved-photo" href={`/api/documents/${value.id}/file`} target="_blank" rel="noreferrer"><img src={`/api/documents/${value.id}/file`} alt={`Foto guardada: ${value.name}`} /><span>Abrir foto guardada <ExternalLink size={14} /></span></a>
+      <DocumentOriginal document={value} />
       <div>
         <div role="status" aria-atomic="true"><ReviewStamp document={value} sequence={sequence} /></div>
         <p className="small muted">{documentKinds[value.kind || "other"]} · {dateLabel(value.created_at, true)}</p>
@@ -172,70 +165,8 @@ export function DocumentReviewDialog({ document, onClose, onSaved, health }: { d
     {providerReady ? <label className="consent-field"><input disabled={busy} type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>Autorizo volver a enviar esta foto a {aiProviderLabel(provider)} en la nube para intentar una nueva lectura.</span></label> : <p role="status" className="small muted">Comprueba la conexión en Configuración para identificar el proveedor que recibirá la foto.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {busy && <p role="status">Revisando el documento…</p>}
-    <div className="modal-actions"><button className="button secondary" disabled={busy} onClick={() => void action(false)}>{value.example ? "Comparar con titular de ejemplo" : "Comparar con mi perfil"}</button><button className="button primary" disabled={busy || !consent || !providerReady} onClick={() => void action(true)}>Volver a escanear</button></div>
+    <div className="modal-actions"><a className="button secondary" href={`/api/documents/${value.id}/file`} download={value.name}>Descargar foto guardada</a><button className="button secondary" disabled={busy} onClick={() => void action(false)}>{value.example ? "Comparar con titular de ejemplo" : "Comparar con mi perfil"}</button><button className="button primary" disabled={busy || !consent || !providerReady} onClick={() => void action(true)}>Volver a escanear</button></div>
   </Modal>;
-}
-
-export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile, health }: {
-  data: Workspace; onSaveCase: (value: Case) => Promise<void>; onRefresh: () => Promise<void>; notify: (message: string) => void; onProfile: () => void; health: ServiceHealth | null;
-}) {
-  const [catalog, setCatalog] = useState<Procedure[]>([]);
-  const [selected, setSelected] = useState(() => data.cases.find(c => c.procedure_id)?.id || "");
-  const [checklist, setChecklist] = useState<Checklist | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState<Case | null>(null);
-  const [photoKind, setPhotoKind] = useState<string | null>(null);
-  const [recentPhotoId, setRecentPhotoId] = useState("");
-  const [opened, setOpened] = useState<PrivateDocument | null>(null);
-  useEffect(() => { let active = true; api.procedures().then(items => { if (active) setCatalog(items); }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
-  useEffect(() => { let active = true; setChecklist(null); if (!selected || !API_MODE) return; api.checklist(selected).then(value => { if (active) { setChecklist(value); setError(""); } }).catch(e => { if (active) setError(e.message); }); return () => { active = false; }; }, [selected, data]);
-  useEffect(() => { if (selected && !data.cases.some(c => c.id === selected)) setSelected(""); }, [selected, data.cases]);
-  const currentCase = data.cases.find(c => c.id === selected);
-  return <div className="workflow-page">
-    <section className="workflow-intro saul-intro">
-      <div>
-        <h2>Prepara tu trámite</h2>
-        <p>Elige un trámite para ver qué documentos necesitas.</p>
-        <button className="button secondary" onClick={onProfile}>Mi perfil</button>
-      </div>
-      <img src="/series/jimmy-kim.jpg" alt="" />
-    </section>
-    {!API_MODE && <Notice>Esta demostración no guarda fotos ni tramita solicitudes. Abre la aplicación con cuentas para usar estos flujos.</Notice>}
-    {loading && <p role="status">Cargando trámites…</p>}
-    {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="procedure-grid">{catalog.map(procedure => <article className="procedure-card" key={procedure.id}>
-      <FileCheck2 size={24} /><h3>{procedure.title}</h3><p>{procedure.description}</p><span className="small muted">{procedure.authority}</span>
-      <details className="requirements-disclosure"><summary>Ver qué necesitas</summary><ProcedureRequirements procedure={procedure} /></details>
-      <button className="button primary" disabled={!API_MODE} onClick={() => setCreating({ ...blankCase(), name: procedure.title, matter: procedure.matter, procedure_id: procedure.id, date: new Date().toLocaleDateString("en-CA") })}>Preparar este trámite</button>
-    </article>)}</div>
-    <section className="checklist-panel">
-      <div className="section-heading"><h2>Mis trámites</h2><label className="field">Expediente<select value={selected} onChange={e => { setRecentPhotoId(""); setSelected(e.target.value); }}><option value="">Selecciona un trámite</option>{data.cases.filter(c => c.procedure_id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
-      <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId) ?? null} onOpen={setOpened} />
-      {!selected && <Empty title="Comienza con uno de los trámites del catálogo" description="Cada trámite tiene un expediente propio y conserva sus documentos, consultas e historial." />}
-      {selected && !checklist && !error && <p role="status">Consultando requisitos…</p>}
-      {checklist?.procedure && <>
-        <p>{checklist.procedure.scope}</p>
-        <div className="checklist-summary"><span><strong>{checklist.items.filter(i => i.status === "provided").length}</strong> documentos sin diferencias detectadas</span><span><strong>{checklist.missing_required}</strong> requisitos documentales pendientes</span><span><strong>{checklist.needs_review}</strong> por revisar</span></div>
-        <p className="small muted">«Sin diferencias» se refiere únicamente a la lectura y comparación. Los documentos opcionales se identifican por separado.</p>
-        <div className="checklist-items">{checklist.items.map(item => <article className="checklist-item" key={item.id}><div className="checklist-item-main"><span className={`review-badge ${item.status === "provided" ? "clear" : item.status === "needs_review" ? "warning" : "pending"}`}>{item.status === "provided" ? "Sin diferencias detectadas" : item.status === "needs_review" ? "Por revisar" : "Sin documento"}</span><h3>{item.label} <small>{item.required ? "Requerido" : "Opcional / según el caso"}</small></h3><p>{item.description}</p><div className="attached-documents">{item.document_ids.map(id => { const doc = data.documents.find(d => d.id === id); return doc ? <button className="text-button" key={id} onClick={() => setOpened(doc)}>{doc.name}</button> : null; })}</div></div><button className="button secondary" onClick={() => setPhotoKind(checklist.procedure!.requirements.find(r => r.id === item.id)?.accepted_kinds[0] || "other")}><Camera size={17} /> Añadir foto</button></article>)}</div>
-        {checklist.items.length === 0 && <Notice>Este trámite se prepara con datos. Revisa los pasos oficiales: la aplicación no te exige subir una foto.</Notice>}
-        <h3 className="workflow-subheading">Pasos para continuar</h3><ol className="procedure-steps">{checklist.procedure.steps.map(step => <li key={step}>{step}</li>)}</ol>
-        <div className="official-links">{checklist.procedure.sources.map(source => <a key={source.url} href={source.url} target="_blank" rel="noreferrer">{source.title} <ExternalLink size={14} /></a>)}</div>
-        <p className="small muted">Fuentes revisadas: {dateLabel(checklist.procedure.reviewed_at, true)}.</p>
-        <Notice>{checklist.disclaimer}</Notice>
-        {currentCase && <label className="field case-progress">Estado que tú asignas al expediente<select value={currentCase.status} onChange={async e => { try { await onSaveCase({ ...currentCase, status: e.target.value as Case['status'] }); } catch (e) { notify((e as Error).message); } }}><option>En preparación</option><option>En revisión</option><option>Completado</option></select><span className="small muted">Es una marca personal; no representa aprobación de la autoridad.</span></label>}
-      </>}
-    </section>
-    {selected && API_MODE && <CaseTasksPanel key={selected} caseId={selected} />}
-    {creating && <CaseForm initial={creating} onClose={() => setCreating(null)} onSave={async value => { await onSaveCase(value); setSelected(value.id); }} />}
-    {photoKind && <PhotoUpload cases={data.cases} initialCase={selected} initialKind={photoKind} onClose={() => setPhotoKind(null)} onSaved={async value => {
-      await onRefresh();
-      if (data.cases.some(c => c.id === value.case_id && c.procedure_id)) setSelected(value.case_id);
-      setRecentPhotoId(value.id);
-    }} health={health} />}
-    {opened && <DocumentReviewDialog document={opened} onClose={() => setOpened(null)} onSaved={onRefresh} health={health} />}
-  </div>;
 }
 
 export function ProfileView({ onRefresh }: { onRefresh: () => Promise<void> }) {

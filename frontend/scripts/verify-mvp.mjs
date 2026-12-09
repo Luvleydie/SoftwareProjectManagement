@@ -271,7 +271,7 @@ try {
   await check('Crear trámite CURP y mostrar requisitos', async () => {
     await go('Trámites');
     await verifySeriesImage('.saul-intro img');
-    await page.locator('.procedure-card').filter({ hasText: 'PROFECO' }).getByRole('button').click();
+    await page.locator('.procedure-card').filter({ hasText: 'PROFECO' }).getByRole('button', { name: 'Preparar este trámite' }).click();
     assert.equal(await page.getByLabel('Materia', { exact: true }).inputValue(), 'Derechos del consumidor');
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar ventana' }).click();
     await page.getByRole('button', { name: 'Preparar este trámite', exact: true }).first().click();
@@ -341,7 +341,9 @@ try {
     await row.getByText('Sin diferencias detectadas', { exact: true }).waitFor();
     await row.getByRole('button', { name: 'identificacion-prueba.png', exact: true }).click();
     await page.getByText('Lectura simulada exclusivamente para pruebas de interfaz.', { exact: true }).waitFor();
-    assert.ok(await page.getByRole('img', { name: 'Foto guardada: identificacion-prueba.png' }).evaluate(img => img.complete && img.naturalWidth > 0));
+    assert.ok(await page.getByRole('img', { name: 'Foto guardada: identificacion-prueba.png' }).evaluate(async img => {
+      await img.decode(); return img.naturalWidth > 0;
+    }));
     await page.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
   });
 
@@ -383,7 +385,7 @@ try {
 
   await check('Importar PDF real, conservar original y seleccionar su texto para el chat', async () => {
     const fixture = await browser.newPage();
-    await fixture.setContent('<html lang="es"><body><h1>CONTRATO SINTETICO DE PRUEBA</h1><p>Este archivo no tiene validez legal.</p><p>El proveedor se compromete a entregar el producto de prueba el 30 de noviembre de 2026.</p><p>Referencia de prueba: PDF-E2E-2026.</p></body></html>');
+    await fixture.setContent('<html lang="es"><body><h1>CONTRATO SINTETICO DE PRUEBA</h1><p>Este archivo no tiene validez legal.</p><p>El proveedor se compromete a entregar el producto de prueba el 30 de noviembre de 2026.</p><p>Referencia de prueba: PDF-E2E-2026.</p><p style="break-before:page">Copia para archivo del expediente.</p></body></html>');
     const pdf = await fixture.pdf({ format: 'A4' });
     await fixture.close();
     await go('Documentos');
@@ -399,6 +401,15 @@ try {
     await dialog.locator('.document-text').filter({ hasText: 'PDF-E2E-2026' }).waitFor();
     assert.equal(await dialog.getByRole('img').count(), 0);
     assert.equal(await dialog.getByRole('button', { name: 'Volver a escanear' }).count(), 0);
+    await dialog.getByRole('button', { name: 'Vista original', exact: true }).click();
+    await dialog.getByRole('img', { name: 'Página 1 de contrato-sintetico.pdf' }).evaluate(image => image.decode());
+    await dialog.getByText('Página 1 de 2', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Página siguiente' }).click();
+    await dialog.getByRole('img', { name: 'Página 2 de contrato-sintetico.pdf' }).evaluate(image => image.decode());
+    const zoom = dialog.getByRole('button', { name: 'Ampliar', exact: true });
+    await zoom.click();
+    assert.equal(await dialog.getByRole('button', { name: 'Ajustar al ancho' }).getAttribute('aria-pressed'), 'true');
+    assert.ok(await dialog.getByRole('button', { name: 'Página siguiente' }).isDisabled());
     const download = dialog.getByRole('link', { name: 'Descargar original', exact: true });
     assert.equal(await download.getAttribute('href'), `/api/documents/${importedDocument.id}/file`);
     const original = await page.request.get(`${webBase}/api/documents/${importedDocument.id}/file`);
@@ -461,14 +472,20 @@ try {
     await go('Borradores');
     await page.getByRole('button', { name: 'Nuevo borrador', exact: true }).click();
     await page.getByLabel('Método de preparación').selectOption('template');
-    await page.getByLabel('Partes involucradas').fill('Ana López García y proveedor de ejemplo');
-    await page.getByLabel('Condiciones conocidas').fill('Documento de prueba para organizar una solicitud de aclaración.');
-    await page.getByRole('button', { name: 'Crear ficha editable', exact: true }).click();
+    await page.getByLabel('Quién escribe y a quién va dirigido').fill('Ana López García y proveedor de ejemplo');
+    await page.getByLabel('Hechos y referencias').fill('Documento de prueba para organizar una solicitud de aclaración.');
+    await page.getByLabel('Qué quieres pedir').fill('Solicito confirmar el folio 812.');
+    await page.getByRole('button', { name: 'Crear borrador', exact: true }).click();
     const dialog = page.getByRole('dialog');
     const editor = dialog.locator('textarea.draft-editor');
     await editor.waitFor();
     const original = await editor.inputValue();
+    assert.ok(original.includes('Solicito confirmar el folio 812.'));
+    await dialog.getByRole('button', { name: 'Ir al siguiente dato' }).click();
+    assert.ok((await editor.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd))).startsWith('[PENDIENTE:'));
     await editor.fill(original + '\n\nNota de prueba: confirmar el nombre de la autoridad.');
+    await dialog.getByRole('button', { name: 'Cerrar ventana', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Seguir editando' }).click();
     await dialog.getByRole('button', { name: 'Guardar versión', exact: true }).click();
     await dialog.getByText(/Versión 2 ·/).waitFor();
     await dialog.getByRole('button', { name: 'Historial de versiones', exact: true }).click();
@@ -803,6 +820,15 @@ try {
     const acta = page.locator('.procedure-card').filter({ hasText: 'Preparar una copia de acta de nacimiento' });
     await acta.getByText('Ver qué necesitas').click();
     await acta.getByText('Acceso a una cuenta Llave MX.').waitFor();
+    const guideRequest = page.waitForResponse(r => r.url().endsWith('/api/consultations') && r.request().method() === 'POST');
+    await acta.getByRole('button', { name: /Explicar requisitos con/ }).click();
+    const guideResponse = await guideRequest;
+    assert.equal(guideResponse.status(), 201);
+    const publicInput = guideResponse.request().postDataJSON();
+    assert.equal(publicInput.example_id, 'guia-acta-nacimiento');
+    assert.equal(publicInput.case_id, null);
+    assert.deepEqual(publicInput.document_ids, []);
+    await page.getByRole('heading', { level: 1, name: 'Chat', exact: true }).waitFor();
     await go('Chat');
     await page.getByRole('button', { name: 'Nuevo chat' }).click();
     const library = page.getByRole('region', { name: 'Ejemplos para el chat' });
@@ -821,6 +847,60 @@ try {
     const reply = await (await result).json();
     assert.equal(reply.example_id, 'guia-acta-nacimiento');
     assert.ok(reply.citations.some(c => c.document_id === 'official:guide:acta-nacimiento'));
+  });
+  await check('Tres trámites de práctica y revisión completa de requisitos', async () => {
+    await go('Trámites');
+    const cards = page.locator('.procedure-card');
+    await cards.first().waitFor();
+    assert.equal(await cards.count(), 3);
+    const panel = page.getByRole('region', { name: 'Revisión del trámite', exact: true });
+    async function review(expectedStatus) {
+      const submit = panel.getByRole('button', { name: 'Revisar con IA', exact: true });
+      await submit.waitFor();
+      assert.equal(await submit.isDisabled(), true);
+      await panel.getByRole('checkbox', { name: /Autorizo/ }).check();
+      const completion = page.waitForResponse(r => r.url().endsWith('/readiness') && r.request().method() === 'POST');
+      await submit.click();
+      const response = await completion;
+      assert.equal(response.status(), 200, await response.text());
+      const report = await response.json();
+      assert.equal(report.practice, true);
+      assert.equal(report.status, expectedStatus);
+      const heading = page.getByRole('heading', { name: /Resultado de práctica/ });
+      await heading.waitFor();
+      return report;
+    }
+    for (const [procedure, expected] of [['corrección de CURP', 'ready'], ['copia de acta', 'incomplete'], ['PROFECO', 'incomplete']]) {
+      const load = page.waitForResponse(r => /\/api\/procedures\/[^/]+\/example$/.test(r.url()));
+      await cards.filter({ hasText: procedure }).getByRole('button', { name: /Probar con un ejemplo/ }).click();
+      assert.ok((await load).ok());
+      await page.getByText('Expediente de práctica', { exact: true }).waitFor();
+      const report = await review(expected);
+      if (procedure === 'copia de acta') {
+        const declaration = page.getByRole('group', { name: 'Antes de solicitar la copia' }).getByRole('checkbox');
+        assert.equal(await declaration.count(), 3);
+        for (const check of await declaration.all()) await check.check();
+        await review('ready');
+      }
+      if (procedure === 'PROFECO') {
+        assert.equal(report.items.find(i => i.id === 'solicitud').status, 'missing');
+        const upload = page.waitForResponse(r => r.url().includes('/api/pipeline/ingest') && r.request().method() === 'POST');
+        await page.getByLabel(/Subir archivo para Formato de solicitud/).setInputFiles({
+          name: 'relato-de-practica.txt', mimeType: 'text/plain',
+          buffer: Buffer.from('Documento de práctica. Solicitud de queja de Ana López García a Casa Fresno, Durango. El ticket CF-014 registra $650 por la cafetera anunciada en $500. Solicito el reintegro de los $150 de diferencia.'),
+        });
+        assert.equal((await upload).status(), 201);
+        await page.getByRole('button', { name: 'relato-de-practica.txt', exact: true }).waitFor();
+        await review('ready');
+      }
+    }
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('heading', { name: /Resultado de práctica/ }).waitFor();
+    await page.getByRole('button', { name: 'Redactar relato en Borradores' }).click();
+    const form = page.getByRole('dialog', { name: 'Preparar un borrador' });
+    assert.equal(await form.getByLabel(/^Tipo de escrito/).inputValue(), 'Descripción de hechos para queja');
+    assert.match(await form.getByLabel(/^Expediente/).locator('option:checked').innerText(), /Casa Fresno/);
+    await form.getByRole('button', { name: 'Cancelar' }).click();
   });
   assert.deepEqual(errors, [], 'Browser errors');
   await writeFile(path.join(out, 'mvp-browser-results.json'), JSON.stringify({ ai: 'mocked test fixture; no external API calls', checks, errors }, null, 2));

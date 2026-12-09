@@ -32,7 +32,17 @@ En **Trámites**, pulsa **Ver qué necesitas** para consultar los datos, documen
 
 La personalidad de Saul Goodman se configura mediante instrucciones y ejemplos de diálogo para Gemini 3.5 Flash-Lite. Las fuentes mexicanas se recuperan por separado y los borradores conservan un registro formal. La API de Gemini utilizada aquí permite esta personalización mediante el contexto de la solicitud. [Documentación de Google sobre ajuste de modelos](https://aistudio.google.com/docs/model-tuning)
 
-## Probar los documentos de ejemplo
+## Preparar un trámite y revisar sus documentos
+
+**Trámites** ofrece tres recorridos: corrección de CURP, copia digital del acta de nacimiento y queja individual ante PROFECO. En cada tarjeta, **Probar con un ejemplo** abre un expediente ficticio y **Preparar este trámite** inicia uno propio. Puedes añadir una foto o subir un PDF, DOCX o TXT junto al requisito correspondiente. Para la copia de acta también puedes confirmar si tienes acceso a Llave MX, los datos de búsqueda y el medio de pago.
+
+Cuando quieras cotejar el conjunto, autoriza la revisión y pulsa **Revisar con IA**. El resultado indica qué coincide, qué falta y qué necesita atención. **Ver evidencia** permite leer el fragmento que respalda un hallazgo. Tras corregir o añadir un archivo, vuelve a revisar. «Listo para iniciar el trámite» describe la preparación conforme a esta guía; la aceptación corresponde a la autoridad.
+
+**Borradores** sirve para escribir una aclaración, un seguimiento o el relato de una queja. Elige un expediente, describe los hechos y escribe qué quieres pedir. Puedes empezar con una plantilla local o autorizar a la IA para redactar el texto. **Ir al siguiente dato** selecciona un campo pendiente y **Guardar versión** conserva los cambios. El historial permite recuperar una versión anterior y **Exportar TXT** descarga el escrito. En la queja ante PROFECO puedes abrir el editor desde el requisito del formato oficial.
+
+En **Documentos** puedes ampliar una foto, recorrer las páginas de un PDF o leer el texto de un TXT o Word. **Descargar original** conserva el archivo que subiste.
+
+### Probar tres fotografías de ejemplo
 
 1. Inicia sesión y abre **Documentos → Probar con ejemplos**. Aparecerán tres imágenes ficticias y su titular de referencia.
 2. Autoriza el envío al proveedor indicado y pulsa **Analizar ejemplos con IA**. La primera imagen tiene los datos de referencia, la segunda cambia el nombre y la CURP y la tercera tiene la vigencia vencida.
@@ -102,6 +112,14 @@ El prefijo de configuración `JURIDIA_`, el nombre de la base y la cookie de ses
 Las respuestas estructuradas y las extracciones se validan con Pydantic. Gemini 3.5 Flash Lite usa razonamiento `LOW`, compatible según la [documentación de Google](https://ai.google.dev/gemini-api/docs/thinking). Se limitan historial, evidencia y longitud de salida. Hay cancelación de la solicitud al alcanzar 30 s en generación o 60 s en visión, sin reintentos automáticos. El chat muestra tiempo transcurrido, proveedor, duración final y método de búsqueda. Un fallo individual no bloquea las nuevas solicitudes durante un minuto; puedes reintentar explícitamente. Los saludos evitan búsquedas y contexto documental innecesarios.
 
 **Se vectorizan textos y fuentes; no se reentrenan los pesos del modelo.** En Documentos, selecciona el expediente y pulsa **Preparar búsqueda semántica** después de autorizar el envío del texto completo al proveedor indicado. Los vectores se guardan en `vector_documents`, junto con propietario, hash del contenido y perfil del modelo. Se reutilizan si el texto no cambió; al borrar un documento se eliminan sus vectores. Cambiar modelo o dimensiones exige preparar de nuevo los documentos.
+
+### Cuánto Gemini puede procesar y cuánto cuesta
+
+Better Call Saul usa **Gemini 3.5 Flash-Lite** para leer fotos, extraer campos y redactar respuestas breves. Su rapidez y su precio encajan con tareas repetidas como revisar varias identificaciones. Google admite hasta 1,048,576 tokens de entrada y 65,536 de salida por solicitud. La aplicación configura topes de salida menores para el chat (1,400), los borradores (2,500) y la lectura de fotos (3,000). [Ficha del modelo](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
+
+La cuota efectiva depende del plan y del proyecto de Google. Todos los perfiles de la aplicación comparten las solicitudes por minuto y por día, además de los tokens de entrada por minuto. Analizar dos fotos por separado y solicitar una revisión conjunta consume tres solicitudes de generación. Volver a abrir un informe guardado permite leerlo sin consumir otra. [Consultar los límites activos de tu proyecto](https://aistudio.google.com/rate-limit)
+
+Con la tarifa estándar de pago consultada el 8 de diciembre de 2026, un millón de tokens de entrada cuesta US$0.30 y un millón de salida cuesta US$2.50. Mil consultas que consuman 3,000 tokens de entrada y 600 de salida facturable cada una costarían **US$2.40** en generación. El alojamiento y las llamadas para crear vectores se presupuestan aparte. [Tarifas de Gemini](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
 El catálogo público incluye cuatro resúmenes jurídicos y tres guías de trámites. Para actualizar su índice de vectores en este equipo, ejecuta el siguiente comando.
 

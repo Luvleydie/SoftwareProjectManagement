@@ -79,12 +79,23 @@ describe("Consentimiento según el proveedor real", () => {
   it("un PDF importado muestra texto y descarga sin tratarlo como una foto", () => {
     const html = renderToStaticMarkup(<DocumentReviewDialog
       document={{ ...savedPhoto, name: "Contrato.pdf", mime_type: "application/pdf", text: "Texto extraído de prueba" }}
+      initialTab="text"
       onClose={noop} onSaved={saved} health={status("gemini")} />);
+    expect(html).toContain("Vista original");
     expect(html).toContain("Texto extraído de prueba");
     expect(html).toContain("Descargar original");
     expect(html).not.toContain("<img");
     expect(html).not.toContain("Volver a escanear");
     expect(html).not.toContain("Autorizo");
+  });
+
+  it("el visor del PDF se abre sin depender del proveedor de IA", () => {
+    const html = renderToStaticMarkup(<DocumentReviewDialog
+      document={{ ...savedPhoto, name: "Prueba.pdf", mime_type: "application/pdf", text: "" }}
+      onClose={noop} onSaved={saved} health={null} />);
+    expect(html).toContain("Página siguiente");
+    expect(html).toContain("Descargar original");
+    expect(html).not.toContain("Volver a escanear");
   });
 });
 

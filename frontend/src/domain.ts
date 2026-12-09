@@ -175,8 +175,16 @@ export function draftText(
   context: Case,
   parties: string,
   terms: string,
+  requestText = "",
 ): string {
-  return `BORRADOR PRELIMINAR — REVISIÓN PROFESIONAL REQUERIDA\n\nFicha de acuerdo: ${kind}\nEvento: ${context.name}\nLugar: ${context.locality}, ${context.region}, ${context.country}\nFecha del evento: ${context.date}\n\n1. PARTES\n${parties.trim() || "[PENDIENTE: nombres y datos de las partes]"}\n\n2. CONDICIONES PROPUESTAS POR EL USUARIO\n${terms.trim() || "[PENDIENTE: servicio, alcance, importe y fechas de pago]"}\n\n3. PUNTOS PENDIENTES DE ACUERDO Y REVISIÓN\n[PENDIENTE: condiciones de cancelación y devolución]\n[PENDIENTE: responsabilidades y seguros]\n[PENDIENTE: permisos que correspondan al lugar y al tipo de evento]\n[PENDIENTE: tratamiento de datos personales, si aplica]\n[PENDIENTE: revisión profesional del texto completo]\n\nEsta ficha organiza datos facilitados por el usuario; no es un contrato validado ni ha sido generada por un modelo de IA. No tiene fuentes jurídicas asociadas.\n\n${DISCLAIMER}`;
+  return [
+    "BORRADOR PRELIMINAR — REVISIÓN PROFESIONAL REQUERIDA",
+    `${kind}\nExpediente: ${context.name}\n${context.locality}, ${context.region}, ${context.country} · ${context.date}`,
+    "Personas o institución\n" + (parties.trim() || "[PENDIENTE: quién solicita y a quién se dirige]"),
+    "Hechos y referencias\n" + (terms.trim() || context.context.trim() || "[PENDIENTE: describe lo sucedido y anota los datos que puedas comprobar]"),
+    "Petición\n" + (requestText.trim() || "[PENDIENTE: indica qué respuesta o aclaración necesitas]"),
+    "[PENDIENTE: revisa los nombres, las fechas y los folios antes de usar este escrito]",
+  ].join("\n\n");
 }
 
 export function downloadText(

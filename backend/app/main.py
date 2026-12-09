@@ -33,7 +33,7 @@ from . import vector_models as _vector_models  # noqa: F401
 from .sources import router as sources_router
 from .pipeline_routes import router as pipeline_router, MAX_UPLOAD_SIZE, ingest_content
 from .activity import account_history
-from .records import ActivityResource, DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, record_activity
+from .records import ActivityResource, DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, ProcedureReviewRow, record_activity
 from .practice_profiles import PROFILES
 
 DEV_PORT_OFFSET = int(os.getenv('JURIDIA_DEV_PORT_OFFSET', '0'))
@@ -299,6 +299,7 @@ class GenerateDraftInput(BaseModel):
     kind: str = Field(min_length=1, max_length=100)
     parties: str = Field(default='', max_length=1000)
     terms: str = Field(default='', max_length=10000)
+    request_text: str = Field(default='', max_length=2000)
     mode: Literal['ai', 'template'] = 'ai'
     consent: bool = False
 
@@ -377,6 +378,7 @@ def workspace(auth=Depends(identity), db: Session = Depends(db_session)):
 
 @app.get('/api/workspace/export')
 def export_workspace(auth=Depends(identity), db: Session = Depends(db_session)):
+    from .procedure_readiness import current_report
     result = workspace(auth, db)
     revisions = {(row.draft_id, row.version): row.data for row in db.scalars(
         select(DraftVersion).where(DraftVersion.owner_id == auth[0].id))}
@@ -385,7 +387,14 @@ def export_workspace(auth=Depends(identity), db: Session = Depends(db_session)):
     profile = db.get(ProfileRow, auth[0].id)
     history = account_history(db, auth[0].id)
     reviews = [row.data for row in db.scalars(select(DocumentReviewRow).where(DocumentReviewRow.owner_id == auth[0].id))]
-    return {**result, 'draft_versions': list(revisions.values()), 'profile': profile.data if profile else {}, 'history': history, 'document_reviews': reviews,
+    reports = []
+    for case, saved in db.execute(select(Artifact, ProcedureReviewRow).join(
+            ProcedureReviewRow, ProcedureReviewRow.case_id == Artifact.id).where(Artifact.owner_id == auth[0].id, Artifact.kind == 'cases')):
+        report = current_report(db, auth[0], case.data, saved)
+        if report:
+            reports.append(report)
+    return {**result, 'draft_versions': list(revisions.values()), 'profile': profile.data if profile else {}, 'history': history,
+            'document_reviews': reviews, 'procedure_reviews': reports,
             'files_note': 'Las fotos se descargan individualmente desde Documentos; no se incluyen los binarios en este JSON.'}
 
 
@@ -403,7 +412,9 @@ def put_case(case_id: UUID, body: CaseInput, auth=Depends(identity), db: Session
     if previous:
         previous = lock_case(db, str(case_id), auth[0].id)
         # Server-owned fixture metadata cannot be forged or erased by editing a case.
-        for key in ('example_kit', 'example_profile'):
+        if previous.data.get('procedure_example') and previous.data.get('procedure_id') != data.get('procedure_id'):
+            raise HTTPException(422, 'Un expediente de práctica conserva su trámite original.')
+        for key in ('example_kit', 'example_profile', 'procedure_example'):
             if key in previous.data:
                 data[key] = previous.data[key]
     return save_artifact(db, data, auth[0], 'cases')
@@ -419,6 +430,7 @@ def delete_case(case_id: UUID, auth=Depends(identity), db: Session = Depends(db_
     db.execute(delete(DraftVersion).where(DraftVersion.owner_id == auth[0].id, DraftVersion.case_id == str(case_id)))
     db.execute(delete(DocumentFile).where(DocumentFile.owner_id == auth[0].id, DocumentFile.case_id == str(case_id)))
     db.execute(delete(DocumentReviewRow).where(DocumentReviewRow.owner_id == auth[0].id, DocumentReviewRow.case_id == str(case_id)))
+    db.execute(delete(ProcedureReviewRow).where(ProcedureReviewRow.case_id == str(case_id)))
     case_events = select(ActivityRow.id).where(ActivityRow.owner_id == auth[0].id, ActivityRow.case_id == str(case_id))
     db.execute(delete(ActivityResource).where(ActivityResource.activity_id.in_(case_events)))
     db.execute(delete(ActivityRow).where(ActivityRow.owner_id == auth[0].id, ActivityRow.case_id == str(case_id)))
@@ -456,6 +468,7 @@ def delete_document(document_id: UUID, auth=Depends(identity), db: Session = Dep
             db.delete(consultation)
     db.execute(delete(DocumentFile).where(DocumentFile.document_id == str(document_id), DocumentFile.owner_id == auth[0].id))
     db.execute(delete(DocumentReviewRow).where(DocumentReviewRow.document_id == str(document_id), DocumentReviewRow.owner_id == auth[0].id))
+    db.execute(delete(ProcedureReviewRow).where(ProcedureReviewRow.case_id == document.case_id))
     record_activity(db, auth[0].id, 'documents.deleted', 'Eliminaste un documento y sus consultas dependientes.', document.case_id)
     case_id = document.case_id
     db.delete(document)
@@ -560,7 +573,7 @@ def generate_draft(body: GenerateDraftInput, auth=Depends(identity), db: Session
     db.rollback()
     try:
         prepare = prepare_draft if body.mode == 'ai' else prepare_template
-        draft = prepare(snapshot, body.kind, body.parties, body.terms)
+        draft = prepare(snapshot, body.kind, body.parties, body.terms, body.request_text)
     except AIError as error:
         raise HTTPException(503, str(error)) from None
     user = validate_publication(db, owner_id, token_hash, str(body.case_id), [], expected_case=snapshot)
@@ -629,3 +642,7 @@ from .practice_routes import router as practice_router  # noqa: E402
 app.include_router(practice_router)
 from .account_history_examples import router as history_examples_router  # noqa: E402
 app.include_router(history_examples_router)
+from .procedure_readiness import router as readiness_router  # noqa: E402
+app.include_router(readiness_router)
+from .procedure_examples import router as procedure_examples_router  # noqa: E402
+app.include_router(procedure_examples_router)

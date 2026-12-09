@@ -91,6 +91,14 @@ def comparable(value):
     return ' '.join(normalize(value).split())
 
 
+def is_sample(document):
+    # Downloaded exercises may be uploaded again without their original metadata.
+    text = comparable((document.get('text') or '')[:350])
+    return bool(document.get('procedure_sample') or document.get('example') or
+                any(mark in text for mark in ('DATOS FICTICIOS', 'DOCUMENTO DE PRACTICA', 'ARCHIVO DE PRACTICA',
+                                              'SIN VALIDEZ OFICIAL', 'SIN VALIDEZ LEGAL')))
+
+
 def compare_document(document: dict, profile: dict, peers: list[dict] | None = None) -> dict:
     issues = []
     practice = bool(document.get('example'))
@@ -121,7 +129,7 @@ def compare_document(document: dict, profile: dict, peers: list[dict] | None = N
                 extracted, expected = scan.get(field, ''), profile.get(field, '')
                 if extracted and expected and comparable(extracted) != comparable(expected):
                     subject = 'El nombre leído' if field == 'full_name' else f'La {label} leída'
-                    if practice:
+                    if practice or profile.get('practice_reference'):
                         add(f'PROFILE_{field.upper()}', f'{subject} no coincide con la referencia de práctica. Comprueba el campo señalado.')
                     else:
                         add(f'PROFILE_{field.upper()}', f'{subject} no coincide con Mi perfil. Revisa ambos datos antes de presentar el trámite.')
