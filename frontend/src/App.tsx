@@ -1,4 +1,4 @@
-import { Activity, useRef } from "react";
+import { Activity, useRef, useState } from "react";
 import {
   Scale,
   MessagesSquare,
@@ -44,6 +44,7 @@ const navigation = [
 
 export default function App() {
   const w = useWorkspace();
+  const [showPracticeProfiles, setShowPracticeProfiles] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const {
@@ -65,7 +66,7 @@ export default function App() {
       </div>
     );
   if (API_MODE && !w.user)
-    return <AuthView onAuthenticated={(u) => void w.authenticated(u)} health={w.health} healthError={w.healthError} healthLoading={w.healthLoading} onRefreshHealth={w.refreshHealth} />;
+    return <AuthView startWithProfiles={showPracticeProfiles} onAuthenticated={u => { setShowPracticeProfiles(false); void w.authenticated(u); }} health={w.health} healthError={w.healthError} healthLoading={w.healthLoading} onRefreshHealth={w.refreshHealth} />;
   if (w.loadError)
     return (
       <div className="loading-screen">
@@ -123,7 +124,9 @@ export default function App() {
               <strong>
                 {API_MODE ? w.user?.name : "Espacio de demostración"}
               </strong>
-              <span>{API_MODE ? "Mi cuenta" : "Versión inicial"}</span>
+              {w.user?.demo_profile
+                ? <button className="practice-change" type="button" onClick={() => { setShowPracticeProfiles(true); void w.logout(); }}>Cambiar de perfil</button>
+                : <span>{API_MODE ? "Mi cuenta" : "Versión inicial"}</span>}
             </div>
           </div>
         </div>

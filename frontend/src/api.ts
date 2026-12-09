@@ -5,7 +5,7 @@ import type {
   Draft,
   DraftInput,
   ServiceHealth,
-  User,
+  User, PracticeProfile,
   Workspace,
   Checklist, Procedure, Profile, HistoryEntry, OfficialSource, VectorIndexStatus,
   CaseTask, ExtractionFields,
@@ -18,7 +18,7 @@ export class ApiError extends Error {
 }
 let csrf = "";
 const connectionError = "No se pudo conectar con Better Call Saul. Comprueba que el servidor esté en ejecución y vuelve a intentar.";
-const sessionIndependent = new Set(["/auth/login", "/auth/register", "/auth/me", "/health", "/procedures", "/legal-sources", "/chat/examples"]);
+const sessionIndependent = new Set(["/auth/login", "/auth/register", "/auth/me", "/auth/demo-profiles", "/health", "/procedures", "/legal-sources", "/chat/examples"]);
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const requestToken = csrf;
@@ -58,6 +58,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 export const api = {
+  practiceProfiles: () => request<PracticeProfile[]>("/auth/demo-profiles"),
+  async openPracticeProfile(id: string) {
+    const result = await request<{ user: User; csrf: string }>(`/auth/demo-profiles/${encodeURIComponent(id)}`, { method: "POST" });
+    csrf = result.csrf;
+    return result.user;
+  },
   chatExamples: () => request<ChatExamplesCatalog>("/chat/examples"),
   procedures: () => request<Procedure[]>("/procedures"),
   legalSources: () => request<OfficialSource[]>("/legal-sources"),

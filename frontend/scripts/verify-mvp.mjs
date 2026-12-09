@@ -116,6 +116,41 @@ try {
     if (message.type() === 'error' && !expectedOutage && !/401|favicon/.test(message.text())) errors.push(message.text());
   });
 
+  await check('Abrir, cambiar y retomar los perfiles precargados', async () => {
+    await page.goto(webBase + '/');
+    await page.getByRole('button', { name: 'Explorar perfiles de práctica' }).click();
+    const cards = page.locator('.practice-choices button');
+    await cards.first().waitFor();
+    const names = await cards.locator('strong').allTextContents();
+    assert.equal(names.length, 3);
+    await screenshot('mvp-perfiles-de-practica.png', false);
+    const casesByProfile = new Map();
+    for (const name of [...names, names[0]]) {
+      await cards.filter({ hasText: name }).click();
+      await page.locator('.chat-message.assistant').getByText('Respuesta de ejemplo', { exact: true }).first().waitFor();
+      assert.equal(await page.locator('.profile strong').innerText(), name);
+      const workspace = await (await page.request.get(webBase + '/api/workspace')).json();
+      for (const kind of ['cases', 'documents', 'drafts', 'consultations']) assert.ok(workspace[kind].length > 0, name + ' / ' + kind);
+      const ids = workspace.cases.map(c => c.id).sort();
+      if (casesByProfile.has(name)) assert.deepEqual(ids, casesByProfile.get(name));
+      else {
+        assert.ok([...casesByProfile.values()].flat().every(id => !ids.includes(id)));
+        casesByProfile.set(name, ids);
+        await go('Documentos');
+        await page.locator('.document-register').getByText(workspace.documents[0].name, { exact: true }).first().waitFor();
+        await go('Borradores');
+        await page.getByRole('heading', { name: workspace.drafts[0].title, exact: true }).waitFor();
+        await go('Historial');
+        await page.locator('.activity-list li').first().waitFor();
+      }
+      await go('Expedientes');
+      await page.getByRole('heading', { name: workspace.cases[0].name, exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Cambiar de perfil', exact: true }).click();
+      await page.getByRole('heading', { name: 'Perfiles de práctica' }).waitFor();
+    }
+    await page.getByRole('button', { name: 'Volver al acceso' }).click();
+    await page.getByRole('heading', { name: 'Iniciar sesión' }).waitFor();
+  });
   await check('Registro real y sesión con persistencia', async () => {
     await page.goto(webBase + '/', { waitUntil: 'networkidle' });
     assert.equal(await page.title(), 'Better Call Saul');

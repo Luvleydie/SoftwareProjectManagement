@@ -33,6 +33,7 @@ from . import vector_models as _vector_models  # noqa: F401
 from .sources import router as sources_router
 from .pipeline_routes import router as pipeline_router, MAX_UPLOAD_SIZE, ingest_content
 from .records import DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, activity_dict, record_activity
+from .practice_profiles import PROFILES
 
 DEV_PORT_OFFSET = int(os.getenv('JURIDIA_DEV_PORT_OFFSET', '0'))
 _local_origins = {
@@ -140,8 +141,11 @@ async def security_checks(request: Request, call_next):
                 return JSONResponse({'detail': 'La solicitud supera el tamaño permitido.', 'code': 'TOO_LARGE'}, status_code=413)
             chunks.append(chunk)
         request._body = b''.join(chunks)
-        if request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate', '/api/documents/scan'} or request.url.path.endswith(('/reanalyze', '/documents/upload')):
+        demo_login = request.url.path.startswith('/api/auth/demo-profiles/')
+        if demo_login or request.url.path in {'/api/auth/login', '/api/auth/register', '/api/consultations', '/api/drafts/generate', '/api/documents/scan'} or request.url.path.endswith(('/reanalyze', '/documents/upload')):
             bucket = '/api/documents/reanalyze' if request.url.path.endswith('/reanalyze') else '/api/documents/upload' if request.url.path.endswith('/documents/upload') else request.url.path
+            if demo_login:
+                bucket = '/api/auth/demo-profiles'
             key = f'{request.client.host if request.client else "unknown"}:{bucket}'
             with attempt_lock:
                 now = time.monotonic()
@@ -297,13 +301,21 @@ class GenerateDraftInput(BaseModel):
     consent: bool = False
 
 
+def session_data(user: UserRow, csrf: str):
+    public = {'name': user.name, 'email': user.email}
+    profile_id = user.password_hash.removeprefix('!practice:')
+    if profile_id in PROFILES:
+        public.update(email='', demo_profile=profile_id)
+    return {'user': public, 'csrf': csrf}
+
+
 def start_session(db: Session, user: UserRow, response: Response):
     raw, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     db.execute(delete(SessionRow).where(SessionRow.expires_at <= time.time()))
     db.add(SessionRow(token_hash=hashlib.sha256(raw.encode()).hexdigest(), user_id=user.id, csrf=csrf, expires_at=time.time() + 43200))
     db.commit()
     response.set_cookie(COOKIE_NAME, raw, httponly=True, secure=SECURE_COOKIE, samesite='strict', max_age=43200, path='/api')
-    return {'user': {'name': user.name, 'email': user.email}, 'csrf': csrf}
+    return session_data(user, csrf)
 
 
 @app.get('/api/health')
@@ -342,7 +354,7 @@ def login(body: Login, response: Response, db: Session = Depends(db_session)):
 @app.get('/api/auth/me')
 def me(auth=Depends(identity)):
     user, session = auth
-    return {'user': {'name': user.name, 'email': user.email}, 'csrf': session.csrf}
+    return session_data(user, session.csrf)
 
 
 @app.post('/api/auth/logout', status_code=204)
@@ -475,7 +487,7 @@ def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_s
     conversation_id = str(body.conversation_id) if body.conversation_id else str(uuid4())
     previous = [dict(row.data) for row in db.scalars(select(Artifact).where(
         Artifact.owner_id == owner_id, Artifact.kind == 'consultations', Artifact.case_id == context_snapshot['id']))
-        if row.data.get('conversation_id') == conversation_id and row.data.get('generation')
+        if row.data.get('conversation_id') == conversation_id and (row.data.get('generation') or row.data.get('is_demo_script'))
         and row.data.get('example_id') == body.example_id]
     previous.sort(key=lambda item: item['created_at'])
     # Old document claims are included only when their source documents are selected again.
@@ -602,3 +614,5 @@ from .case_tasks import router as tasks_router  # noqa: E402
 app.include_router(tasks_router)
 from .examples import router as examples_router  # noqa: E402
 app.include_router(examples_router)
+from .practice_routes import router as practice_router  # noqa: E402
+app.include_router(practice_router)

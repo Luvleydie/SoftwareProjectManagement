@@ -4,7 +4,7 @@
 
 [Closure report (PDF)](05_Project_Closure/Project_Closure_Report.pdf) · [Editable report (Word)](05_Project_Closure/Project_Closure_Report.docx) · [Cost projection (Excel)](01_Project_Management/Cost_Projection.xlsx) · [Presentation for Canva import (PowerPoint)](05_Project_Closure/Better_Call_Saul_Presentation.pptx)
 
-The 12-slide Spanish presentation uses Mexican survey data to explain the problem, shows two risk reviews from the live Gemini chat, and covers document review, implementation, pricing, subscriptions and handover. Cost slides link to their sources and the speaker notes include the assumptions. [Editable presentation](05_Project_Closure/Better_Call_Saul_A7_Exposicion.pptx) · [PDF](05_Project_Closure/Better_Call_Saul_A7_Exposicion.pdf)
+The 16-slide Spanish presentation includes Mexican survey data, two risk reviews from the live Gemini chat, and an example of how the application indexes documents and retrieves evidence. The proposal compares server sizes and shows how team hours, infrastructure, support and margin determine the pilot price. The speaker notes include sources and assumptions. [Editable presentation](05_Project_Closure/Better_Call_Saul_A7_Exposicion_ampliada.pptx) · [PDF](05_Project_Closure/Better_Call_Saul_A7_Exposicion_ampliada.pdf)
 
 | Folder | Contents |
 |---|---|

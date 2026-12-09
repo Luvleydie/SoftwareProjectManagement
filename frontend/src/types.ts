@@ -188,6 +188,7 @@ export interface RiskFinding {
   citation_indexes: number[];
 }
 export interface Consultation {
+  is_demo_script?: boolean;
   example_id?: string;
   conversation_id?: string;
   id: string;
@@ -232,4 +233,10 @@ export interface Workspace {
 export interface User {
   name: string;
   email: string;
+  demo_profile?: string;
+}
+export interface PracticeProfile {
+  id: string;
+  name: string;
+  description: string;
 }

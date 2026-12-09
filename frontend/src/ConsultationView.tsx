@@ -22,7 +22,7 @@ type Props = {
 
 export default function ConsultationView({ data, selectedCase, initialQuestion, onSubmit, onUpload, health, notify, startWithFiles }: Props) {
   const [question, setQuestion] = useState(initialQuestion);
-  const [conversation, setConversation] = useState(() => selectedCase ? id() : data.consultations.find(c => c.generation)?.conversation_id || id());
+  const [conversation, setConversation] = useState(() => selectedCase ? id() : data.consultations.find(c => c.generation || c.is_demo_script)?.conversation_id || id());
   const [caseId, setCaseId] = useState(() => selectedCase || data.consultations.find(c => c.conversation_id === conversation)?.case_id || "");
   const [documents, setDocuments] = useState<string[]>(() => data.consultations.find(c => c.conversation_id === conversation)?.input_document_ids || []);
   const [mode, setMode] = useState<"ai" | "risk">(() => data.consultations.find(c => c.conversation_id === conversation)?.risk_findings ? "risk" : "ai");
@@ -134,8 +134,8 @@ export default function ConsultationView({ data, selectedCase, initialQuestion, 
         onRetry={() => setLoadAttempt(value => value + 1)} onSend={sendExample} />}
       <div className={`chat-messages${messages.length || busy ? "" : " empty-chat"}`} ref={transcript} role="log" aria-label="Mensajes del chat" aria-live="polite">
         {messages.map(message => <div key={message.id} className="chat-turn">
-          <article className="chat-message user"><strong>Tú</strong><p>{message.question}</p></article>
-          <article className="chat-message assistant"><strong>{message.generation?.chat_style === "saul" ? "Saul Goodman · personaje de IA" : message.generation ? "Better Call Saul" : "Búsqueda documental anterior · sin IA"}</strong><p>{message.answer}</p>
+          <article className="chat-message user"><strong>{message.is_demo_script ? "Consulta de ejemplo" : "Tú"}</strong><p>{message.question}</p></article>
+          <article className="chat-message assistant"><strong>{message.is_demo_script ? "Respuesta de ejemplo" : message.generation?.chat_style === "saul" ? "Saul Goodman · personaje de IA" : message.generation ? "Better Call Saul" : "Búsqueda documental anterior · sin IA"}</strong><p>{message.answer}</p>
             {message.risk_findings && <RiskFindings findings={message.risk_findings} citations={message.citations} />}
             <details><summary>Fuentes y detalles</summary>
               {message.generation && <p>Modelo: {message.generation.model}{typeof message.generation.duration_ms === "number" && ` · Generación: ${(message.generation.duration_ms / 1000).toFixed(1)} s`}</p>}

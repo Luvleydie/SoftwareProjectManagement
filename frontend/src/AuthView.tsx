@@ -1,18 +1,21 @@
 import { useState } from "react";
 import type { ServiceHealth, User } from "./types";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, FolderOpen } from "lucide-react";
 import { api } from "./api";
 import ServiceStatus from "./ServiceStatus";
 import SaulBrand from "./SaulBrand";
+import PracticeProfiles from "./PracticeProfiles";
 
 export default function AuthView({
   onAuthenticated,
+  startWithProfiles = false,
   health,
   healthError,
   healthLoading,
   onRefreshHealth,
 }: {
   onAuthenticated: (user: User) => void;
+  startWithProfiles?: boolean;
   health: ServiceHealth | null;
   healthError: string;
   healthLoading: boolean;
@@ -22,6 +25,7 @@ export default function AuthView({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [profiles, setProfiles] = useState(startWithProfiles);
   return (
     <main className="auth-page">
       <div className="auth-story">
@@ -29,6 +33,7 @@ export default function AuthView({
         <a className="brand" href="/"><SaulBrand large /></a>
       </div>
       <div className="auth-form">
+        {profiles ? <PracticeProfiles onOpen={onAuthenticated} onBack={() => setProfiles(false)} /> : <>
         <h1>
           {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
         </h1>
@@ -130,6 +135,9 @@ export default function AuthView({
         {mode === "register" && (
           <p className="auth-notice">Guarda tu contraseña. La recuperación de cuenta aún no está disponible.</p>
         )}
+        {mode === "login" && <div className="practice-access"><button type="button" className="button secondary" disabled={busy}
+          onClick={() => { setError(""); setProfiles(true); }}><FolderOpen size={17} /> Explorar perfiles de práctica</button></div>}
+        </>}
         {(healthError || (health && !health.database.connected)) && <ServiceStatus health={health} error={healthError} loading={healthLoading} onRefresh={onRefreshHealth} />}
       </div>
     </main>
