@@ -8,7 +8,7 @@ Cada cuenta conserva sus documentos, consultas e historial en MySQL de XAMPP. La
 
 La entrega A7 incluye el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación original de cierre](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
 
-La presentación A7 tiene 16 diapositivas. Incluye dos consultas de riesgos, una captura del índice semántico y una explicación técnica de cómo Gemini usa los pasajes recuperados. La propuesta compara tres tamaños de servidor y muestra cómo se calculan los precios de instalación, desarrollo y operación. Las notas incluyen tarifas y supuestos. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion_ampliada.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion_ampliada.pdf)
+La presentación A7 reúne en 12 diapositivas dos consultas de riesgos, una captura del índice semántico y un ejemplo de cómo Gemini recupera y cita un documento. Compara tres tamaños de servidor y desglosa los precios de instalación, desarrollo y operación. Las notas identifican las fuentes y explican los supuestos del presupuesto. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion_ampliada.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion_ampliada.pdf)
 
 ## Explorar perfiles de práctica
 
