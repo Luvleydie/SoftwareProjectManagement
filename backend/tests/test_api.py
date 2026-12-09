@@ -37,6 +37,29 @@ def create_document(client, headers, case):
     return doc
 
 
+def test_risk_mode_requires_consent_and_persists_only_under_the_owner(monkeypatch):
+    from app import legal
+    def generate(_prompt, _payload, schema):
+        assert schema is legal.RiskOutput
+        return schema(answer='Revisemos de qué copia se trata.', cited_passage_ids=[], limitations=[], out_of_scope=False,
+            findings=[{'category':'conditional','level':'low','title':'Copia posterior','exposure':'La gratuidad se refiere a la primera copia.',
+                       'mitigation':'Confirma la tarifa publicada por la entidad.','cited_passage_ids':['law:constitucion-identidad']}]), {'model':'prueba','provider':'test'}
+    with TestClient(app) as client:
+        headers=account(client)
+        payload={'question':'¿Cobrar la segunda copia del acta es ilegal?', 'mode':'risk'}
+        monkeypatch.setattr(legal,'generate_json',lambda *_:pytest.fail('Se llamó al proveedor sin consentimiento'))
+        assert client.post('/api/consultations',headers=headers,json=payload).status_code == 422
+        monkeypatch.setattr(legal,'generate_json',generate)
+        response=client.post('/api/consultations',headers=headers,json={**payload,'consent':True})
+        assert response.status_code == 201, response.text
+        turn=response.json()
+        saved=client.get('/api/workspace').json()['consultations'][0]
+        assert saved['risk_findings']==turn['risk_findings'] and saved['citations'][0]['origin']=='official'
+        assert any(h['description']=='Revisión de riesgos guardada.' for h in client.get('/api/history').json())
+        account(client,'Otra')
+        assert client.get('/api/workspace').json()['consultations']==[]
+
+
 def test_session_csrf_logout_and_origin():
     with TestClient(app) as c:
         assert c.get('/api/workspace').status_code == 401

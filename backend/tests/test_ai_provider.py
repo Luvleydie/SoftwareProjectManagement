@@ -147,3 +147,68 @@ def test_article_validation_handles_punctuation_and_rejects_uncited_suffixes():
     legal.ensure_no_invented_authority('Está en el artículo 4o.', 'El artículo 4 reconoce un derecho.')
     with pytest.raises(ai.AIError):
         legal.ensure_no_invented_authority('El artículo 91 Bis establece algo.', 'El artículo 91 prevé la CURP.')
+
+
+def test_risk_uses_selected_text_and_maps_each_finding_to_its_own_sources(monkeypatch):
+    case = {'id': 'exp', 'context': '', 'matter': 'Consulta documental'}
+    doc = {'id': 'oferta', 'case_id': 'exp', 'name': 'Oferta', 'text': 'El precio anunciado difiere del precio del ticket.'}
+    law = 'law:lfpc-precios-cargos'
+    def generate(system, data, schema):
+        assert schema is legal.RiskOutput and 'Saul Goodman' in system
+        assert law in {p['passage_id'] for p in data['official_legal_sources']}
+        return schema(answer='Primero, conserva la oferta y el ticket.', limitations=[], out_of_scope=False,
+            cited_passage_ids=[], findings=[{'category': 'possible_breach', 'level': 'medium', 'title': 'Precio distinto',
+            'exposure': 'El artículo 7 obliga a respetar el precio ofertado.', 'mitigation': 'Compara el artículo y la fecha del ticket.',
+            'cited_passage_ids': [law, 'p1', law]}]), {}
+    monkeypatch.setattr(legal, 'generate_json', generate)
+    answer = legal.prepare_answer('Revisa este archivo.', case, [doc], risk_review=True)
+    finding, = answer['risk_findings']
+    assert finding['citation_indexes'] == [0, 1]
+    assert [c['document_id'] for c in answer['citations']] == ['official:lfpc-precios-cargos', 'oferta']
+    assert answer['generation']['chat_style'] == 'saul'
+
+
+@pytest.mark.parametrize('patch,scope', [
+    ({'cited_passage_ids': ['inventada']}, False), ({'cited_passage_ids': ['p1']}, False),
+    ({'exposure': 'Lo autorizan los arts. 7, 7 Bis y 999.'}, False),
+    ({'mitigation': 'Consulta https://ejemplo.invalid para evitar el pago.'}, False), ({}, True),
+])
+def test_risk_rejects_unsupported_findings(patch, scope):
+    sources = {'oficial': {'origin':'official','passage':'El artículo 7 y el artículo 7 Bis regulan el precio.'},
+               'p1': {'origin':'private','passage':'El contrato dice artículo 999.'}}
+    finding = {'category':'conditional','level':'low','title':'Condición de precio','exposure':'Depende de las condiciones ofertadas.',
+               'mitigation':'Comprueba la etiqueta original.','cited_passage_ids':['oficial'], **patch}
+    result=legal.RiskOutput(answer='Compara el precio y sus condiciones.',cited_passage_ids=['oficial'],limitations=[],
+                            out_of_scope=scope,findings=[finding])
+    with pytest.raises(ai.AIError):
+        legal.validated_result(result,sources)
+
+
+def test_unresolved_risk_has_no_severity_or_invented_source():
+    output = legal.RiskOutput(answer='Falta saber qué trámite te están cobrando.', cited_passage_ids=[], limitations=[],
+        out_of_scope=False, findings=[{'category':'unclear','level':'high','title':'Cobro sin identificar',
+        'exposure':'Faltan datos sobre el trámite y la autoridad.','mitigation':'Pide el concepto del cobro y la entidad.','cited_passage_ids':[]}])
+    citations, findings = legal.validated_result(output, {})
+    assert citations == [] and findings[0]['level'] == 'unknown'
+    legal.ensure_no_invented_authority('Consulte los arts. 7 y 7 Bis.', 'El artículo 7 y el artículo 7 Bis.')
+
+
+def test_another_findings_citation_does_not_support_this_finding():
+    evidence = {
+        'precio': {'origin': 'official', 'passage': 'El artículo 7 obliga al proveedor a respetar el precio.'},
+        'acta': {'origin': 'official', 'passage': 'El artículo 4 protege el derecho a la identidad.'},
+    }
+    result = legal.RiskOutput(
+        answer='Revisa por separado el ticket y la solicitud del acta.',
+        cited_passage_ids=['precio', 'acta'], limitations=[], out_of_scope=False,
+        findings=[
+            {'category': 'possible_breach', 'level': 'medium', 'title': 'Diferencia en el ticket',
+             'exposure': 'El artículo 7 protege el precio anunciado.', 'mitigation': 'Compara el ticket y la etiqueta.',
+             'cited_passage_ids': ['acta']},
+            {'category': 'unclear', 'level': 'unknown', 'title': 'Otro cargo',
+             'exposure': 'El concepto del pago aún no está claro.', 'mitigation': 'Pide el desglose al proveedor.',
+             'cited_passage_ids': ['precio']},
+        ],
+    )
+    with pytest.raises(ai.AIError, match='referencia jurídica sin respaldo'):
+        legal.validated_result(result, evidence)

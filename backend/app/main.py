@@ -217,8 +217,12 @@ def save_artifact(db: Session, data: dict, user: UserRow, kind: str):
     if kind == 'drafts':
         db.add(DraftVersion(draft_id=data['id'], version=data['version'], owner_id=user.id, case_id=data['case_id'], data=dict(data)))
     labels = {'cases': 'Expediente', 'documents': 'Documento', 'consultations': 'Consulta', 'drafts': 'Borrador'}
+    if kind == 'consultations':
+        description = 'Revisión de riesgos guardada.' if data.get('risk_findings') else 'Consulta guardada.'
+    else:
+        description = f'{labels[kind]} {"actualizado" if old else "guardado"}.'
     record_activity(db, user.id, f'{kind}.updated' if old else f'{kind}.created',
-                    f'{labels[kind]} {"actualizado" if old else "guardado"}.', data.get('case_id', data['id']))
+                    description, data.get('case_id', data['id']))
     try:
         db.commit()
     except IntegrityError:
@@ -265,7 +269,7 @@ class QueryInput(BaseModel):
     conversation_id: UUID | None = None
     question: str = Field(min_length=1, max_length=4000)
     document_ids: list[UUID] = Field(default_factory=list, max_length=20)
-    mode: Literal['ai', 'document'] = 'ai'
+    mode: Literal['ai', 'risk', 'document'] = 'ai'
     consent: bool = False
 
 
@@ -448,7 +452,7 @@ async def upload_document(case_id: UUID, name: str, request: Request, auth=Depen
 
 @app.post('/api/consultations', status_code=201)
 def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_session)):
-    require_cloud_consent(body.mode == 'ai', body.consent)
+    require_cloud_consent(body.mode != 'document', body.consent)
     context = owned(db, str(body.case_id), auth[0].id, 'cases') if body.case_id else None
     if not body.question.strip():
         raise HTTPException(422, 'Escribe una consulta.')
@@ -464,14 +468,20 @@ def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_s
     previous.sort(key=lambda item: item['created_at'])
     # Old document claims are included only when their source documents are selected again.
     selected_ids = {str(value) for value in body.document_ids}
-    history = [{'question': item['question'][:1000], 'answer': item['answer'][:1500]}
-               for item in previous[-4:] if set(item.get('input_document_ids', [])).issubset(selected_ids)]
+    history = []
+    for item in previous[-4:]:
+        if set(item.get('input_document_ids', [])).issubset(selected_ids):
+            summary = [item['answer'], *(f['title'] + '. ' + f['exposure'] + ' ' + f['mitigation'] for f in item.get('risk_findings', []))]
+            history.append({'question': item['question'][:1000], 'answer': '\n'.join(summary)[:1500]})
     document_snapshots = [dict(d.data) for d in documents]
     # Do not hold a MySQL transaction open while cloud inference is running.
     db.rollback()
     try:
-        answer = (prepare_answer(body.question.strip(), context_snapshot, document_snapshots, history, owner_id=owner_id, consent=body.consent)
-                  if body.mode == 'ai' else prepare_document_review(body.question.strip(), context_snapshot, document_snapshots))
+        if body.mode == 'document':
+            answer = prepare_document_review(body.question.strip(), context_snapshot, document_snapshots)
+        else:
+            answer = prepare_answer(body.question.strip(), context_snapshot, document_snapshots, history,
+                                    owner_id=owner_id, consent=body.consent, risk_review=body.mode == 'risk')
         answer['conversation_id'] = conversation_id
     except AIError as error:
         raise HTTPException(503, str(error)) from None

@@ -8,7 +8,15 @@ Cada cuenta conserva sus documentos, consultas e historial en MySQL de XAMPP. La
 
 La entrega A7 incluye el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación original de cierre](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
 
-La presentación A7 para exponer tiene 11 diapositivas. Sigue un caso de corrección de CURP, muestra cómo se comprueba una cita y desglosa lo que cuesta desarrollar y operar el piloto. Las diapositivas del presupuesto enlazan a las tarifas y las notas conservan los cálculos. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pdf)
+La presentación A7 tiene 12 diapositivas. Explica el problema que encuentran las personas al preparar trámites en México, muestra dos consultas reales de riesgos con datos de práctica y desglosa lo que cuesta desarrollar y operar el piloto. Las diapositivas del presupuesto enlazan a las tarifas y las notas conservan los cálculos. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pdf)
+
+## Consultar a Saul o revisar un riesgo
+
+En **Chat** elige **Consulta con Saul** para conversar sobre tus trámites. En **Revisar riesgos** puedes describir un cobro, una condición o una discrepancia. Si la pregunta depende de un archivo, abre **Contexto y documentos**, elige su expediente y marca el archivo. Autoriza el envío a Gemini y pulsa **Enviar**.
+
+Cada hallazgo explica a quién afecta, qué se puede hacer y qué pasaje lo respalda. El chat distingue entre un posible incumplimiento, una práctica permitida bajo condiciones y un caso donde faltan datos. Puedes volver a la conversación desde el historial del chat o exportar la respuesta desde sus detalles. [Ejemplo con un ticket](Documentation/capturas/riesgo-precio.png) · [Ejemplo con una segunda copia del acta](Documentation/capturas/riesgo-acta.png)
+
+La personalidad de Saul Goodman se configura mediante instrucciones y ejemplos de diálogo para Gemini 3.5 Flash-Lite. Las fuentes mexicanas se recuperan por separado y los borradores conservan un registro formal. La API de Gemini utilizada aquí permite esta personalización mediante el contexto de la solicitud. [Documentación de Google sobre ajuste de modelos](https://aistudio.google.com/docs/model-tuning)
 
 ## Probar los documentos de ejemplo
 
@@ -81,7 +89,7 @@ Las respuestas estructuradas y las extracciones se validan con Pydantic. Gemini 
 
 **Se vectorizan textos y fuentes; no se reentrenan los pesos del modelo.** En Documentos, selecciona el expediente y pulsa **Preparar búsqueda semántica** después de autorizar el envío del texto completo al proveedor indicado. Los vectores se guardan en `vector_documents`, junto con propietario, hash del contenido y perfil del modelo. Se reutilizan si el texto no cambió; al borrar un documento se eliminan sus vectores. Cambiar modelo o dimensiones exige preparar de nuevo los documentos.
 
-El catálogo público de seis resúmenes/guías ya está vectorizado en este equipo. Para prepararlo o actualizarlo sin enviar documentos privados:
+El catálogo público incluye cuatro resúmenes jurídicos y tres guías de trámites. Para actualizar su índice de vectores en este equipo, ejecuta el siguiente comando.
 
 ```powershell
 cd backend

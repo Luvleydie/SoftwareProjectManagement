@@ -1,5 +1,18 @@
 # Verificación de la integración
 
+## Consultas de riesgos con Saul, 8 de diciembre de 2026
+
+Se usaron cuentas temporales de MySQL, datos ficticios y la aplicación conectada a Gemini 3.5 Flash-Lite. Las dos capturas de la exposición provienen de respuestas del proveedor con recuperación vectorial.
+
+| Consulta | Resultado que mostró el chat | Fundamento y acción |
+| --- | --- | --- |
+| [Etiqueta de $500 y ticket de $650](capturas/riesgo-precio.png) | Posible incumplimiento, riesgo medio. Calculó $150 de diferencia en 3.16 s. | Citó el archivo seleccionado, la Ley Federal de Protección al Consumidor y la guía de PROFECO. Indicó comparar la oferta con el comprobante y preparar la reclamación. |
+| [Segunda copia certificada del acta](capturas/riesgo-acta.png) | Permitido bajo condiciones, riesgo bajo. Respondió en 3.33 s. | Citó el artículo 4 constitucional. La persona ya había recibido la primera copia gratuita. Para la posterior, indicó comprobar la tarifa en el portal oficial. |
+
+También se consultó un cobro sin concepto ni autoridad identificados. El chat indicó qué información solicitar y dejó el nivel de riesgo sin determinar. Una pregunta sobre una herencia en Canadá quedó fuera del catálogo. Durante las pruebas Gemini devolvió un error temporal en una solicitud. El chat conservó el texto para reenviarlo.
+
+Se comprobó el saludo sin recuperación documental, la selección de documentos con consentimiento, la reapertura del hallazgo, sus enlaces, su exportación a texto y la separación del historial entre cuentas. Se eliminaron las cuentas temporales. Pasaron 141 pruebas del backend, 21 pruebas de interfaz, 22 recorridos de navegador con proveedor simulado y otros 12 sobre la instalación local con MySQL. La interfaz compiló para producción.
+
 ## Archivo de documentos, 8 de diciembre de 2026
 
 Una cuenta nueva abrió su primer expediente desde Documentos. Al arrastrar una foto, el navegador mostró la vista previa y esperó el consentimiento. Se comprobó con los ejemplos que el filtro de observaciones devuelve el cambio de titular y la identificación vencida, que la búsqueda admite nombres sin acentos y que el selector de carga respeta el expediente que se está consultando. El archivo también se probó a 320 píxeles de ancho.

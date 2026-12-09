@@ -60,7 +60,17 @@ def main():
                  'text': 'DOCUMENTO SINTÉTICO DE PRUEBA. ' + '. '.join(fields.values())}, generation)
 
     def generate(_system, data, schema, **_kwargs):
-        if schema is legal.ConsultationOutput:
+        if schema is legal.RiskOutput:
+            price = next(p['passage_id'] for p in data['official_legal_sources'] if p['document_id'] == 'official:lfpc-precios-cargos')
+            value = {
+                'answer': 'Vamos a comparar el precio anunciado con el cobro en tu ticket.',
+                'cited_passage_ids': [price], 'limitations': [], 'out_of_scope': False,
+                'findings': [{'title': 'El precio del ticket', 'category': 'possible_breach', 'level': 'medium',
+                              'exposure': 'La diferencia podría representar un cobro mayor al precio ofrecido.',
+                              'mitigation': 'Conserva la etiqueta y el ticket, y solicita la aclaración al proveedor.',
+                              'cited_passage_ids': [price]}],
+            }
+        elif schema is legal.ConsultationOutput:
             passages = data.get('official_legal_sources', [])
             value = {'answer': 'Respuesta de prueba automatizada. Puedes organizar tus documentos y revisar las fuentes oficiales del catálogo antes de continuar.',
                      'cited_passage_ids': [passages[0]['passage_id']] if passages else [],

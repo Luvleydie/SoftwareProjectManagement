@@ -1,4 +1,4 @@
-"""Index the six curated public Mexican summaries, never private documents.
+"""Index the reviewed public Mexican summaries, never private documents.
 
 Run from backend/: .venv/Scripts/python.exe scripts/index_catalog.py
 Uses the configured cloud embedding key; unchanged summaries are reused.

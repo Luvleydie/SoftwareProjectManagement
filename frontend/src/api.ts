@@ -1,6 +1,6 @@
 import type {
   Case,
-  Consultation,
+  Consultation, ConsultationMode,
   Document,
   Draft,
   DraftInput,
@@ -119,7 +119,7 @@ export const api = {
     }),
   deleteDocument: (docId: string) =>
     request<void>(`/documents/${docId}`, { method: "DELETE" }),
-  consult: (caseId: string, question: string, documentIds: string[], mode: "ai" | "document", conversationId?: string, consent = false) =>
+  consult: (caseId: string, question: string, documentIds: string[], mode: ConsultationMode, conversationId?: string, consent = false) =>
     request<Consultation>("/consultations", {
       method: "POST",
       body: JSON.stringify({

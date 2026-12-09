@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   Case,
-  Consultation,
+  Consultation, ConsultationMode,
   Document,
   Draft,
   DraftInput,
@@ -222,7 +222,7 @@ export function useWorkspace() {
     text: string,
     caseId: string,
     docs: string[],
-    mode: "ai" | "document",
+    mode: ConsultationMode,
     conversationId?: string,
     consent = false,
   ): Promise<Consultation> {

@@ -143,6 +143,7 @@ export interface Citation {
   url?: string;
 }
 export interface GenerationMetadata {
+  chat_style?: "saul";
   provider: string;
   model: string;
   generated_at: string;
@@ -167,6 +168,15 @@ export interface ServiceHealth {
   generation_enabled: boolean;
   legal_corpus_ready: boolean;
 }
+export type ConsultationMode = "ai" | "risk" | "document";
+export interface RiskFinding {
+  category: "possible_breach" | "conditional" | "unclear";
+  level: "low" | "medium" | "high" | "unknown";
+  title: string;
+  exposure: string;
+  mitigation: string;
+  citation_indexes: number[];
+}
 export interface Consultation {
   conversation_id?: string;
   id: string;
@@ -181,6 +191,7 @@ export interface Consultation {
   generation?: GenerationMetadata;
   limitations?: string[];
   input_document_ids?: string[];
+  risk_findings?: RiskFinding[];
 }
 export interface DraftInput {
   case_id: string;

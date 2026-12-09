@@ -35,7 +35,7 @@ describe("Consentimiento según el proveedor real", () => {
       const chatHtml = chat(health);
       expect(chatHtml).toContain(`Autorizo enviar a ${label} mis mensajes`);
       expect(chatHtml).toMatch(/<button[^>]*disabled=""[^>]*>Enviar<\/button>/);
-      expect(chatHtml).not.toContain('checked=""');
+      expect(chatHtml).not.toMatch(/<input(?=[^>]*type="checkbox")[^>]*checked=/);
       const photoHtml = renderToStaticMarkup(<PhotoUpload cases={[]} onClose={noop} onSaved={saved} health={health} />);
       expect(photoHtml).toContain(`enviar esta imagen a ${label} en la nube`);
       const reviewHtml = renderToStaticMarkup(<DocumentReviewDialog document={savedPhoto} onClose={noop} onSaved={saved} health={health} />);

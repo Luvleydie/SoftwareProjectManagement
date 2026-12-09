@@ -36,6 +36,15 @@ LEGAL_SOURCES = [
         'last_reform': '2025-12-12', 'reviewed_at': REVIEWED_AT,
         'topics': ['profeco', 'queja', 'consumidor', 'consumo', 'compra', 'proveedor', 'reclamacion', 'devolucion'],
     },
+    {
+        'id': 'lfpc-precios-cargos',
+        'title': 'Ley Federal de Protección al Consumidor · precios y cargos',
+        'url': 'https://www.diputados.gob.mx/LeyesBiblio/pdf/LFPC.pdf#page=3',
+        'summary': 'En las relaciones de consumo, el artículo 7 obliga al proveedor a informar y respetar el precio y las condiciones que ofreció o acordó. El artículo 7 Bis exige exhibir el total que se pagará, incluidos los costos adicionales obligatorios. El artículo 10 impide añadir servicios que el consumidor no pidió o aceptó expresamente por escrito o por vía electrónica, y aplicar cargos sin consentimiento previo o ajenos al contrato. Para revisar un cobro, compara la oferta aplicable, la aceptación y el comprobante. El importe por sí solo no establece una infracción.',
+        'locator': 'Artículos 7, 7 Bis y 10, párrafo segundo, pp. 3–4',
+        'last_reform': '2025-12-12', 'reviewed_at': '2026-12-08',
+        'topics': ['precio', 'anunciad', 'etiqueta', 'tarifa', 'cargo', 'cobr', 'recargo', 'comisión', 'servicio adicional', 'seguro adicional'],
+    },
 ]
 
 PROCEDURES = [

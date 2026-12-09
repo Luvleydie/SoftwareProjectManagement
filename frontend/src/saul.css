@@ -185,6 +185,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .chat-message > strong { color: #8b2928; font-size: 13px; }
 .chat-message.user { background: #f5ead0; border-radius: 4px; padding: 14px; margin-left: 10%; }
 .chat-message.assistant { padding: 10px 0; }
+.chat-mode { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 13px; padding: 3px; border: 1px solid #c7b797; background: #f6ecd6; border-radius: 5px; }
+.chat-mode label { position: relative; cursor: pointer; }
+.chat-mode input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.chat-mode span { display: block; padding: 6px 13px; border-radius: 3px; font-size: 14px; font-weight: 700; color: #4d3529; }
+.chat-mode input:checked + span { color: #fffaf0; background: #862329; }
+.chat-mode input:focus-visible + span { outline: 2px solid #26201b; outline-offset: 2px; }
+.risk-findings { display: grid; gap: 12px; margin: 12px 0; }
+.risk-finding { border: 1px solid #d8c7a5; border-left: 4px solid #992b31; border-radius: 2px; padding: 13px 16px; background: #fffaf0; color: #382d25; }
+.risk-finding.conditional { border-left-color: #536846; }
+.risk-finding.unclear { border-left-color: #95701e; }
+.risk-finding header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; line-height: 1.4; }
+.risk-finding header strong { text-transform: uppercase; letter-spacing: .035em; color: #8d242a; }
+.risk-finding.conditional header strong { color: #405638; }
+.risk-finding.unclear header strong { color: #73500b; }
+.risk-finding header span { color: #544135; }
+.risk-finding h3 { font-family: var(--serif); font-size: 21px; line-height: 1.2; margin: 9px 0 7px; }
+.risk-finding p { margin: 0; line-height: 1.48; }
+.risk-action { margin: 10px 0 0; }
+.risk-action b { display: block; font-size: 13px; color: #56372a; }
+.risk-finding ul { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 12px 0 0; padding: 8px 0 0; border-top: 1px solid #ddceb4; font-size: 13px; }
+.risk-finding a { color: #832328; text-decoration: underline; }
 .chat-message details { color: #776650; }
 .chat-message details a { color: #8c2928; text-decoration: underline; }
 .chat-composer { border-color: #dbceb0; padding-top: 15px; }
