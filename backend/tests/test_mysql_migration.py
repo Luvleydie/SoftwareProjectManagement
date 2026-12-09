@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.main import Artifact, Base, DraftVersion, SessionRow, UserRow
 from app.models import LegalSource, SourceVersion
-from app.records import ActivityRow, DocumentFile, ProfileRow
+from app.practice_profiles import HistorySeed
+from app.records import ActivityResource, ActivityRow, DocumentFile, ProfileRow
 from app.vector_models import VectorDocument
 from scripts import migrate_sqlite
 
@@ -37,6 +38,8 @@ def populate(source):
         db.add(ProfileRow(owner_id='owner', data={'full_name': 'María México'}))
         db.add(DocumentFile(document_id='document', owner_id='owner', case_id='case', mime_type='image/jpeg', content=b'\x00\xffsynthetic-photo' * 9000))
         db.add(ActivityRow(id='event', owner_id='owner', case_id='case', action='document.uploaded', description='Fotografía guardada', created_at='2026-11-22T12:00:00Z'))
+        db.add(ActivityResource(activity_id='event', resource_id='document', category='document'))
+        db.add(HistorySeed(owner_id='owner', seed_key='riesgos-de-prueba'))
         for origin, owner_id, doc_id in [('private', 'owner', 'document'), ('official', '', 'official:source')]:
             db.add(VectorDocument(id=f'vector-{origin}', owner_id=owner_id, case_id='case' if owner_id else '',
                 document_id=doc_id, origin=origin, content_hash='hash', profile='profile', provider='gemini',
@@ -57,6 +60,7 @@ def test_full_copy_preserves_private_bytes_json_versions_and_is_idempotent(datab
     first = migrate_sqlite._copy_data(source, target)
     second = migrate_sqlite._copy_data(source, target)
     assert first['document_files_copied'] == first['profiles_copied'] == first['activity_copied'] == 1
+    assert first['activity_resources_copied'] == first['practice_history_seeds_copied'] == 1
     assert first['draft_versions_copied'] == 2
     assert first['source_versions_copied'] == first['legal_sources_copied'] == 1
     assert first['vector_documents_copied'] == 2

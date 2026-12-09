@@ -103,6 +103,8 @@ def create_examples(body: ExampleInput, auth=Depends(identity), db=Depends(db_se
                 'extraction_revision': 0, 'example': dict(example)}
         data['review'] = compare_document(data, REFERENCE_PROFILE, [])
         db.add(Artifact(id=document_id, case_id=case_id, owner_id=user.id, kind='documents', data=data))
+        record_activity(db, user.id, 'documents.created', 'Se añadió una foto de práctica.', case_id,
+                        resource_id=document_id)
         db.add(DocumentFile(document_id=document_id, case_id=case_id, owner_id=user.id,
                             mime_type='image/jpeg', content=content))
         documents.append(data)

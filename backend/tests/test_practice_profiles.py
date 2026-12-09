@@ -7,6 +7,8 @@ from sqlalchemy import func, select
 
 from app import legal
 from app.main import Base, SessionLocal, UserRow, app, attempts, engine
+from app.practice_profiles import HistorySeed
+from app import practice_routes
 from app.practice_routes import BROWSER_COOKIE, PREFIX
 
 
@@ -37,25 +39,38 @@ def test_all_profiles_contain_editable_records_downloadable_sources_and_history(
             assert client.get('/api/auth/me').json()['user']['demo_profile'] == profile['id']
             assert client.get('/api/profile').json()['full_name'] == profile['name']
             data = client.get('/api/workspace/export').json()
-            assert len(data['cases']) == len(data['drafts']) == len(data['draft_versions']) == 2
-            assert len(data['documents']) == len(data['consultations']) == 4
-            assert len({m['conversation_id'] for m in data['consultations']}) == 2
-            assert {c['id'] for c in data['cases']} == {e['case_id'] for e in client.get('/api/history').json()}
+            assert len(data['cases']) == len(data['drafts']) == len(data['tasks']) == 2
+            assert len(data['documents']) == len(data['draft_versions']) == 4
+            assert len(data['consultations']) == 8
+            assert len({m['conversation_id'] for m in data['consultations']}) == 4
+            history = client.get('/api/history').json()
+            assert {c['id'] for c in data['cases']} == {e['case_id'] for e in history if e['case_id']}
+            risk_threads = {t['conversation_id'] for t in data['consultations'] if t.get('risk_findings')}
+            assert len(risk_threads) == 2
+            assert {e['target']['id'] for e in history if e['category'] == 'risk'} == risk_threads
+            assert {'profile', 'case', 'document', 'draft', 'task', 'chat', 'risk'} <= {e['category'] for e in history}
             for doc in data['documents']:
                 assert client.get(f"/api/documents/{doc['id']}/file").content == doc['text'].encode()
                 assert doc['size'] == len(doc['text'].encode())
             for turn in data['consultations']:
                 assert turn['is_demo_script'] and 'generation' not in turn
                 for c in turn['citations']:
+                    if c['origin'] == 'official':
+                        assert c['url'].startswith('https://')
+                        continue
                     source = next(d for d in data['documents'] if d['id'] == c['document_id'])
                     assert source['case_id'] == turn['case_id'] and c['passage'] in source['text']
+                for finding in turn.get('risk_findings', []):
+                    evidence = [turn['citations'][i] for i in finding['citation_indexes']]
+                    assert {c['origin'] for c in evidence} == {'private', 'official'}
+                    assert finding['exposure'] and finding['mitigation']
             draft = data['drafts'][0]
-            edited = {**draft, 'version': 2, 'text': 'Cambios de ensayo de ' + profile['name']}
+            edited = {**draft, 'version': 3, 'text': 'Cambios de ensayo de ' + profile['name']}
             assert client.put('/api/drafts/' + draft['id'], json=edited, headers=headers).status_code == 200
             assert client.post('/api/auth/logout', headers=headers).status_code == 204
             headers = open_as(client, profile['id'])
             versions = client.get(f"/api/drafts/{draft['id']}/versions").json()
-            assert versions[0]['text'] == edited['text'] and len(versions) == 2
+            assert versions[0]['text'] == edited['text'] and len(versions) == 3
             assert len(client.get('/api/workspace').json()['cases']) == 2
             assert client.post('/api/auth/logout', headers=headers).status_code == 204
 
@@ -89,7 +104,7 @@ def test_demo_continuation_only_uses_selected_documents(monkeypatch):
     monkeypatch.setattr(legal, 'generate_json', generate)
     with TestClient(app) as client:
         headers = open_as(client, 'bruno')
-        initial = client.get('/api/workspace').json()['consultations'][0]
+        initial = next(t for t in client.get('/api/workspace').json()['consultations'] if 'risk_findings' not in t)
         payload = {'question': 'Resume el intercambio de práctica.', 'case_id': initial['case_id'],
                    'conversation_id': initial['conversation_id'], 'consent': True}
         response = client.post('/api/consultations', headers=headers, json={**payload, 'document_ids': initial['input_document_ids']})
@@ -100,10 +115,16 @@ def test_demo_continuation_only_uses_selected_documents(monkeypatch):
         assert seen[-1]['conversation_history'] == []
 
 
-def test_two_tabs_create_one_complete_copy():
+@pytest.mark.parametrize('legacy_copy', [False, True])
+def test_two_tabs_create_or_upgrade_one_complete_copy(monkeypatch, legacy_copy):
     with TestClient(app) as client:
         client.get(PREFIX)
         key = client.cookies.get(BROWSER_COOKIE)
+        if legacy_copy:
+            with monkeypatch.context() as legacy:
+                legacy.setattr(practice_routes, 'ensure_practice_history', lambda db, user, profile: False)
+                headers = open_as(client, 'ines')
+                assert client.post('/api/auth/logout', headers=headers).status_code == 204
         ready = Barrier(2)
 
         def enter(_):
@@ -111,10 +132,58 @@ def test_two_tabs_create_one_complete_copy():
                 tab.cookies.set(BROWSER_COOKIE, key)
                 ready.wait(timeout=10)
                 open_as(tab, 'ines')
-                return {d['id'] for d in tab.get('/api/workspace').json()['documents']}
+                return {q['id'] for q in tab.get('/api/workspace').json()['consultations']}
 
         with ThreadPoolExecutor(2) as pool:
             first, second = pool.map(enter, range(2))
-    assert len(first) == 4 and first == second
+    assert len(first) == 8 and first == second
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(UserRow)) == 1
+
+
+def test_existing_copy_keeps_edits_and_deletions_during_upgrade(monkeypatch):
+    with TestClient(app) as client:
+        with monkeypatch.context() as legacy:
+            legacy.setattr(practice_routes, 'ensure_practice_history', lambda db, user, profile: False)
+            headers = open_as(client, 'bruno')
+        old = client.get('/api/workspace').json()
+        first, second = sorted(old['cases'], key=lambda c: c['name'])
+        draft = next(d for d in old['drafts'] if d['case_id'] == first['id'])
+        doc = next(d for d in old['documents'] if d['case_id'] == second['id'])
+        assert client.put('/api/cases/' + first['id'], headers=headers, json={**first, 'name': 'Mi expediente'}).status_code == 200
+        assert client.put('/api/drafts/' + draft['id'], headers=headers,
+                          json={**draft, 'version': 2, 'text': 'Nota que escribí yo.'}).status_code == 200
+        assert client.delete('/api/documents/' + doc['id'], headers=headers).status_code == 204
+        open_as(client, 'bruno')
+        after = client.get('/api/workspace').json()
+        turns = [t for t in after['consultations'] if t.get('risk_findings')]
+        assert len(turns) == 2 and {t['case_id'] for t in turns} == {first['id']}
+        assert all(t['context']['name'] == 'Mi expediente' for t in turns)
+        assert all(d['id'] != doc['id'] for d in after['documents'])
+        versions = client.get('/api/drafts/' + draft['id'] + '/versions').json()
+        assert len(versions) == 2 and versions[0]['text'] == 'Nota que escribí yo.'
+        task, = after['tasks']
+        assert client.delete(f"/api/cases/{first['id']}/tasks/{task['id']}?expected_revision=1",
+                             headers=headers).status_code == 204
+        history = client.get('/api/history').json()
+        open_as(client, 'bruno')
+        assert client.get('/api/workspace').json()['tasks'] == []
+        assert client.get('/api/history').json() == history
+
+
+def test_history_and_its_marker_rollback_together(monkeypatch):
+    from app import practice_profiles
+    with TestClient(app) as client:
+        with monkeypatch.context() as legacy:
+            legacy.setattr(practice_routes, 'ensure_practice_history', lambda db, user, profile: False)
+            open_as(client, 'marina')
+        with monkeypatch.context() as failure:
+            def fail_after_claim(*_):
+                raise RuntimeError('Interrupción simulada')
+            failure.setattr(practice_profiles, 'add_case_followup', fail_after_claim)
+            with pytest.raises(RuntimeError, match='Interrupción simulada'):
+                client.post(PREFIX + '/marina')
+        with SessionLocal() as db:
+            assert db.scalar(select(func.count()).select_from(HistorySeed)) == 0
+        open_as(client, 'marina')
+        assert len(client.get('/api/workspace').json()['consultations']) == 8

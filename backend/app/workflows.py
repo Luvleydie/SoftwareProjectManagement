@@ -3,14 +3,15 @@ import re
 from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 
 from .ai import AIError
 from .catalog import PROCEDURES, LEGAL_SOURCES, get_procedure
 from .document_review import DocumentKind, sanitize_image, scan_image, compare_document
-from .records import ProfileRow, DocumentFile, ActivityRow, DocumentReviewRow, activity_dict, record_activity
+from .activity import Category, account_history
+from .records import ProfileRow, DocumentFile, DocumentReviewRow, record_activity
 from .main import Artifact, db_session, identity, owned, save_artifact, validate_publication, lock_case
 
 router = APIRouter(prefix='/api', tags=['tramites'])
@@ -128,7 +129,7 @@ def record_document_review(db, owner_id, document, action):
     labels = {'scan': 'Guardaste una lectura de documento.', 'reanalyze': 'Volviste a leer un documento con IA.',
               'compare': 'Comparaste los datos de un documento.', 'correction': 'Guardaste una revisión manual de lectura.'}
     description = 'La lectura de un documento no se completó; el intento quedó registrado.' if document.get('scan_error') and action in {'scan', 'reanalyze'} else labels[action]
-    record_activity(db, owner_id, f'document.review.{action}', description, document['case_id'])
+    record_activity(db, owner_id, f'document.review.{action}', description, document['case_id'], resource_id=document['id'])
     db.flush()
     # Keep bounded detail snapshots; the account activity remains separate.
     for old in db.scalars(select(DocumentReviewRow).where(
@@ -198,9 +199,11 @@ def put_profile(body: ProfileInput, auth=Depends(identity), db=Depends(db_sessio
 
 
 @router.get('/history')
-def history(auth=Depends(identity), db=Depends(db_session)):
-    return [activity_dict(row) for row in db.scalars(select(ActivityRow).where(
-        ActivityRow.owner_id == auth[0].id).order_by(ActivityRow.created_at.desc()).limit(500))]
+def history(limit: int = Query(500, ge=1, le=500), before: UUID | None = None,
+            case_id: UUID | None = None, category: Category | None = None,
+            auth=Depends(identity), db=Depends(db_session)):
+    return account_history(db, auth[0].id, limit=limit, before=str(before) if before else None,
+                           case_id=str(case_id) if case_id else None, category=category)
 
 
 @router.get('/documents/{document_id}/reviews')
@@ -317,7 +320,8 @@ def correct_extraction(document_id: UUID, body: ExtractionInput, auth=Depends(id
         refresh_case_reviews(db, auth[0], document.case_id, replacement=data)
     document.data = data
     record_document_review(db, auth[0].id, data, 'correction')
-    record_activity(db, auth[0].id, 'document.corrected', f'Corregiste la lectura de un documento. Revisión {revision}.', document.case_id)
+    record_activity(db, auth[0].id, 'document.corrected', f'Corregiste la lectura de un documento. Revisión {revision}.',
+                    document.case_id, resource_id=document.id)
     db.commit()
     return data
 

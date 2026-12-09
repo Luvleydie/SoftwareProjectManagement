@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, FileCheck2, FileWarning, Upload, LoaderCircle, ExternalLink, RefreshCw, Check, Clock3 } from "lucide-react";
+import { Camera, FileCheck2, FileWarning, Upload, LoaderCircle, ExternalLink, Check } from "lucide-react";
 import { api, API_MODE } from "./api";
-import type { Case, Checklist, Document as PrivateDocument, HistoryEntry, OfficialSource, Procedure, Profile, ServiceHealth, Workspace } from "./types";
+import type { Case, Checklist, Document as PrivateDocument, OfficialSource, Procedure, Profile, ServiceHealth, Workspace } from "./types";
 import { blankCase, dateLabel } from "./domain";
 import { Empty, Modal, Notice } from "./components";
 import CaseForm from "./CaseForm";
@@ -270,17 +270,6 @@ export function ProfileView({ onRefresh }: { onRefresh: () => Promise<void> }) {
     </div></fieldset>
     {error && <p className="form-error" role="alert">{error}</p>}{saved && <p className="save-success" role="status"><Check size={18} /> Perfil guardado. Las comparaciones de tus documentos se actualizaron.</p>}
     <div className="modal-actions"><button className="button primary" disabled={busy || !API_MODE}>{busy ? "Guardando…" : "Guardar perfil"}</button></div></form><Notice>Los datos y documentos se guardan en esta instalación, separados por cuenta. Modificar el perfil actualiza las comparaciones, sin enviar tus datos a la IA.</Notice></section>;
-}
-
-export function HistoryView({ data }: { data: Workspace }) {
-  const [items, setItems] = useState<HistoryEntry[]>([]);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("");
-  async function load() { setLoading(true); setError(""); try { setItems(await api.history()); } catch (e) { setError((e as Error).message); } finally { setLoading(false); } }
-  useEffect(() => { if (API_MODE) void load(); else setLoading(false); }, []);
-  const filtered = items.filter(item => !filter || item.case_id === filter);
-  return <section className="history-page"><div className="view-toolbar"><label className="field">Filtrar actividad<select value={filter} onChange={e => setFilter(e.target.value)}><option value="">Toda mi actividad</option>{data.cases.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><button className="button secondary" onClick={() => void load()} disabled={loading || !API_MODE}><RefreshCw size={16} /> Actualizar</button></div><p className="small muted">Últimas 500 acciones de tu cuenta. Las conversaciones completas están en Chat y las versiones de los escritos, en Borradores.</p>{error && <p className="form-error" role="alert">{error}</p>}{loading ? <p role="status">Cargando actividad…</p> : filtered.length ? <ol className="activity-list">{filtered.map(item => <li key={item.id}><Clock3 size={18} /><div><strong>{item.description}</strong><span>{data.cases.find(c => c.id === item.case_id)?.name || "Mi cuenta"}</span></div><time dateTime={item.created_at}>{new Intl.DateTimeFormat("es-MX", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.created_at))}</time></li>)}</ol> : <Empty title="Tu actividad aparecerá aquí" description="Los cambios en tu perfil y tus expedientes quedan guardados en tu historial." />}</section>;
 }
 
 export function MexicoSourcesView() {

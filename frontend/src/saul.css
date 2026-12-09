@@ -127,6 +127,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .activity-list li > svg { color: #9b3027; }
 .activity-list li span, .activity-list time { color: #776650; }
 .activity-list li strong { font-size: 15px; }
+.history-filters { flex-wrap: wrap; align-items: flex-end; }
+.history-filters .field { flex: 1 1 170px; margin: 0; min-width: 0; }
+.history-filters .button { flex: none; }
+.activity-list .history-open { align-self: flex-start; padding: 4px 0; }
+.activity-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.chat-history .thread-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-history .thread-kind { display: block; margin-top: 3px; color: #7b3027; font-size: 12px; font-weight: 600; }
 .upload-panel { background: #fff9e8; border: 1px dashed #b99c59; padding: 26px; border-radius: 4px; }
 .upload-panel p { color: #6b6256; }
 .document-list { border: 1px solid #d9ceb6; border-radius: 4px; background: var(--paper); }

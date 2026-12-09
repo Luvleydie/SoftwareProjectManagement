@@ -29,7 +29,9 @@ import {
 import { Modal } from "./components";
 import ServiceStatus from "./ServiceStatus";
 import SaulBrand from "./SaulBrand";
-import { ProceduresView, ProfileView, HistoryView, MexicoSourcesView } from "./AccountWorkflows";
+import { ProceduresView, ProfileView, MexicoSourcesView } from "./AccountWorkflows";
+import HistoryView from "./HistoryView";
+import type { HistoryTarget } from "./types";
 
 const navigation = [
   { id: "tramites", label: "Trámites", icon: ClipboardList },
@@ -56,6 +58,30 @@ export default function App() {
     const moveFocus = w.mobileMenu;
     navigate(next);
     if (moveFocus) requestAnimationFrame(() => pageTitle.current?.focus());
+  }
+  function openHistoryTarget(target: HistoryTarget) {
+    switch (target.type) {
+      case "conversation": w.openChat("", "", false, target.id); break;
+      case "document": {
+        const document = data.documents.find(item => item.id === target.id);
+        if (document) {
+          w.setCaseFilter(document.case_id);
+          navigate("documentos", target);
+        }
+        break;
+      }
+      case "draft": navigate("borradores", target); break;
+      case "tasks": navigate("expedientes", target); break;
+      case "profile": navigate("perfil"); break;
+      case "case": {
+        const record = data.cases.find(item => item.id === target.id);
+        if (record) {
+          navigate("expedientes");
+          w.setCaseForm(record);
+        }
+        break;
+      }
+    }
   }
   const initials = w.user?.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "BC";
   if (w.loading)
@@ -152,6 +178,7 @@ export default function App() {
           {view === "expedientes" && (
             <CasesView
               data={data}
+              initialTasksCaseId={w.historyTarget?.type === "tasks" ? w.historyTarget.id : undefined}
               search={w.search}
               setSearch={w.setSearch}
               onCreate={w.createCase}
@@ -161,10 +188,11 @@ export default function App() {
           )}
           {view === "tramites" && <ProceduresView data={data} onSaveCase={w.saveCase} onRefresh={w.refreshWorkspace} notify={w.notify} onProfile={() => navigate("perfil")} health={w.health} />}
           {view === "perfil" && <ProfileView onRefresh={w.refreshWorkspace} />}
-          {view === "historial" && <HistoryView data={data} />}
+          {view === "historial" && <HistoryView data={data} onOpen={openHistoryTarget} onRefreshWorkspace={w.refreshWorkspace} />}
           {view === "documentos" && (
             <DocumentsView
               data={data}
+              initialDocumentId={w.historyTarget?.type === "document" ? w.historyTarget.id : undefined}
               onChatExamples={() => w.openChat("", "", true)}
               onCreateCase={w.createCase}
               onImported={w.rememberDocument}
@@ -180,6 +208,7 @@ export default function App() {
           {view === "borradores" && (
             <DraftsView
               data={data}
+              initialDraftId={w.historyTarget?.type === "draft" ? w.historyTarget.id : undefined}
               onCreateCase={w.createCase}
               onSave={w.saveDraft}
               onGenerate={w.generateDraft}
@@ -196,6 +225,8 @@ export default function App() {
               startWithFiles={w.chatStart.files}
               selectedCase={w.chatStart.caseId}
               initialQuestion={w.chatStart.question}
+              initialThreadId={w.chatStart.threadId}
+              practiceProfile={!!w.user?.demo_profile}
               onSubmit={w.submitQuery}
               onUpload={async (file, caseId) => { const saved = await api.uploadDocument(file, caseId); await w.refreshWorkspace(); return saved; }}
               onCreateCase={w.createCase}

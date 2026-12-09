@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .main import COOKIE_NAME, SECURE_COOKIE, SessionRow, UserRow, db_session, session_data, start_session
-from .practice_profiles import PROFILES, seed_profile
+from .practice_profiles import PROFILES, ensure_practice_history, seed_profile
 
 PREFIX = '/api/auth/demo-profiles'
 BROWSER_COOKIE = COOKIE_NAME + '_practice'
@@ -49,6 +49,8 @@ def open_profile(slug: str, request: Request, response: Response, db=Depends(db_
         session = db.get(SessionRow, hashlib.sha256(old_cookie.encode()).hexdigest())
         if session and session.expires_at > time.time():
             if user and user.id == session.user_id and user.password_hash == marker:
+                if ensure_practice_history(db, user, profile):
+                    db.commit()
                 return session_data(user, session.csrf)
             raise HTTPException(409, 'Cierra la sesión actual para abrir otro perfil.')
     if not user:
@@ -66,4 +68,5 @@ def open_profile(slug: str, request: Request, response: Response, db=Depends(db_
             seed_profile(db, user, profile)
     if user.password_hash != marker:
         raise HTTPException(409, 'No se pudo abrir el perfil de práctica.')
+    ensure_practice_history(db, user, profile)
     return start_session(db, user, response)

@@ -14,6 +14,10 @@ La presentación A7 reúne en 12 diapositivas dos consultas de riesgos, una capt
 
 En la pantalla de acceso, pulsa **Explorar perfiles de práctica** y elige a Marina (corrección de CURP), Bruno (compra y garantía) o Inés (copia de acta). Cada perfil abre su propio espacio con expedientes, documentos, borradores, conversaciones de ejemplo e historial. Puedes editar sus datos y retomarlos desde el mismo navegador mientras conserves las cookies de la aplicación. **Cambiar de perfil**, debajo del nombre en el menú, te devuelve al selector. Para entrar a tu cuenta habitual, pulsa **Volver al acceso**.
 
+En **Historial**, elige **Chats de riesgo** y pulsa **Abrir chat** para ver la pregunta, el hallazgo, la medida sugerida y sus fuentes. Cada perfil de práctica incluye dos conversaciones de riesgo sobre sus propios expedientes, además de consultas documentales, pendientes y versiones de borradores. Las cuentas personales reciben dos ejemplos identificados como tales sobre una diferencia de precio y el cobro de una segunda copia del acta. Puedes leerlos sin enviar datos a Gemini.
+
+Para seguir un expediente, selecciónalo en el filtro de **Historial**. También puedes consultar documentos y revisiones, borradores, pendientes o cambios de perfil por separado. **Cargar actividad anterior** muestra los movimientos más antiguos.
+
 Los turnos iniciales se identifican como **Consulta de ejemplo** y **Respuesta de ejemplo**. Para hacer una pregunta nueva a Gemini, elige el expediente y los documentos que quieres compartir y autoriza el envío en el chat.
 
 ## Consultar a Saul o revisar un riesgo

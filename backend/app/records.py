@@ -2,8 +2,9 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column, LargeBinary, String
+from sqlalchemy import JSON, Column, ForeignKey, LargeBinary, String
 from sqlalchemy.dialects.mysql import MEDIUMBLOB
+from sqlalchemy.orm import relationship
 
 from .database import Base
 
@@ -33,6 +34,15 @@ class ActivityRow(Base):
     created_at = Column(String(40), nullable=False, index=True)
 
 
+class ActivityResource(Base):
+    """Optional links extend activity recorded by earlier database versions."""
+    __tablename__ = 'activity_resources'
+    activity_id = Column(String(36), ForeignKey('activity.id', ondelete='CASCADE'), primary_key=True)
+    resource_id = Column(String(36), nullable=True)
+    category = Column(String(20), nullable=True)
+    activity = relationship(ActivityRow)
+
+
 class DocumentReviewRow(Base):
     __tablename__ = 'document_reviews'
     id = Column(String(36), primary_key=True)
@@ -43,11 +53,11 @@ class DocumentReviewRow(Base):
     data = Column(JSON, nullable=False)
 
 
-def record_activity(db, owner_id, action, description, case_id=None):
-    db.add(ActivityRow(id=str(uuid4()), owner_id=owner_id, action=action,
-                       description=description[:300], case_id=case_id or None,
-                       created_at=datetime.now(timezone.utc).isoformat()))
-
-
-def activity_dict(row):
-    return {key: getattr(row, key) for key in ('id', 'action', 'description', 'case_id', 'created_at')}
+def record_activity(db, owner_id, action, description, case_id=None, *, resource_id=None, created_at=None, category=None):
+    identifier = str(uuid4())
+    event = ActivityRow(id=identifier, owner_id=owner_id, action=action,
+                        description=description[:300], case_id=case_id or None,
+                        created_at=created_at or datetime.now(timezone.utc).isoformat())
+    db.add(event)
+    if resource_id or category:
+        db.add(ActivityResource(activity=event, resource_id=resource_id, category=category))

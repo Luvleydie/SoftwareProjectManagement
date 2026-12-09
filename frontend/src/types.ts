@@ -99,12 +99,20 @@ export interface Profile {
   state: string;
   phone: string;
 }
+export type HistoryCategory = "case" | "document" | "draft" | "chat" | "risk" | "task" | "profile" | "other";
+export interface HistoryTarget {
+  type: "case" | "document" | "draft" | "conversation" | "tasks" | "profile";
+  id: string;
+}
 export interface HistoryEntry {
   id: string;
   action: string;
   description: string;
   created_at: string;
-  case_id?: string;
+  case_id?: string | null;
+  category: HistoryCategory;
+  target: HistoryTarget | null;
+  unavailable?: boolean;
 }
 export interface OfficialSource {
   id?: string;

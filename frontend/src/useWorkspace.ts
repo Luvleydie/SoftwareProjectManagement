@@ -5,6 +5,7 @@ import type {
   Document,
   Draft,
   DraftInput,
+  HistoryTarget,
   ServiceHealth,
   User,
   View,
@@ -25,8 +26,20 @@ import { useWebMcp } from "./useWebMcp";
 const views: View[] = ["inicio", "tramites", "perfil", "historial", "consultas", "expedientes", "documentos", "borradores", "fuentes", "ajustes"];
 const hashView = (): View => views.find((v) => window.location.hash === `#${v}`) ?? "inicio";
 
+async function loadAccountWorkspace() {
+  try {
+    await api.ensureHistoryExamples();
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403, 409].includes(error.status)) throw error;
+    // The user's own records stay available if sample preparation is temporarily unavailable.
+  }
+  return api.workspace();
+}
+
 export function useWorkspace() {
-  const [view, setView] = useState<View>(hashView);
+  const [{ view, historyTarget }, setRoute] = useState<{ view: View; historyTarget: HistoryTarget | null }>(
+    () => ({ view: hashView(), historyTarget: null }),
+  );
   const demoVersions = useRef<Record<string, Draft[]>>({});
   const [mobileMenu, setMobileMenu] = useState(false);
   const [data, setData] = useState<Workspace>(() =>
@@ -53,7 +66,7 @@ export function useWorkspace() {
       setHealthLoading(false);
     }
   }, []);
-  const [chatStart, setChatStart] = useState({ key: 0, caseId: "", question: "", files: false });
+  const [chatStart, setChatStart] = useState({ key: 0, caseId: "", question: "", files: false, threadId: "" });
   const [selectedCase, setSelectedCase] = useState(API_MODE ? "" : "demo-1");
   const [caseForm, setCaseForm] = useState<Case | null>(null);
   const [search, setSearch] = useState("");
@@ -71,24 +84,29 @@ export function useWorkspace() {
     setToast(message);
     timer.current = setTimeout(() => setToast(""), 6500);
   };
-  const navigate = (next: View) => {
+  const navigate = (next: View, target: HistoryTarget | null = null) => {
     if (window.location.hash !== `#${next}`) window.location.hash = next;
-    setView(next);
+    setRoute({ view: next, historyTarget: target });
     setMobileMenu(false);
     window.scrollTo({ top: 0, behavior: "instant" });
   };
-  function openChat(caseId = "", question = "", files = false) {
-    setChatStart(previous => ({ key: previous.key + 1, caseId, question, files }));
+  function openChat(caseId = "", question = "", files = false, threadId = "") {
+    setChatStart(previous => ({ key: previous.key + 1, caseId, question, files, threadId }));
     if (caseId) setSelectedCase(caseId);
     navigate("consultas");
   }
   useWebMcp(data.cases, openChat);
   useEffect(() => () => clearTimeout(timer.current), []);
   useEffect(() => {
-    const onHash = () => { setView(hashView()); setMobileMenu(false); };
+    const onHash = () => {
+      const next = hashView();
+      setRoute(previous => previous.view === next ? previous : { view: next, historyTarget: null });
+      setMobileMenu(false);
+    };
     const onExpired = () => {
       setUser(null); setData(emptyWorkspace()); setCaseForm(null); setConfirm(null);
-      setChatStart({ key: 0, caseId: "", question: "", files: false });
+      setChatStart({ key: 0, caseId: "", question: "", files: false, threadId: "" });
+      setRoute(previous => ({ ...previous, historyTarget: null }));
       setSearch(""); setCaseFilter(""); setToast(""); setLoadError("");
     };
     window.addEventListener("hashchange", onHash);
@@ -114,8 +132,9 @@ export function useWorkspace() {
     void api
       .me()
       .then(async (u) => {
-        if (!cancelled) setUser(u);
-        const next = await api.workspace();
+        if (cancelled) return;
+        setUser(u);
+        const next = await loadAccountWorkspace();
         if (!cancelled) {
           setUser(u);
           setData(next);
@@ -145,7 +164,7 @@ export function useWorkspace() {
     setLoading(true);
     setLoadError("");
     try {
-      const next = await api.workspace();
+      const next = await loadAccountWorkspace();
       setData(next);
       setSelectedCase(next.cases[0]?.id ?? "");
     } catch (e) {
@@ -303,13 +322,14 @@ export function useWorkspace() {
       .then(() => {
         setUser(null);
         setData(emptyWorkspace());
-        setChatStart({ key: 0, caseId: "", question: "", files: false });
+        setChatStart({ key: 0, caseId: "", question: "", files: false, threadId: "" });
         setSearch(""); setCaseFilter(""); setToast(""); setCaseForm(null); setConfirm(null); setLoadError("");
         navigate("inicio");
       })
       .catch((e) => notify((e as Error).message));
   return {
     view,
+    historyTarget,
     chatStart,
     openChat,
     mobileMenu,

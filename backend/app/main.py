@@ -32,7 +32,8 @@ from . import pipeline_models as _pipeline_models  # noqa: F401 — registers In
 from . import vector_models as _vector_models  # noqa: F401
 from .sources import router as sources_router
 from .pipeline_routes import router as pipeline_router, MAX_UPLOAD_SIZE, ingest_content
-from .records import DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, activity_dict, record_activity
+from .activity import account_history
+from .records import ActivityResource, DocumentFile, ProfileRow, ActivityRow, DocumentReviewRow, record_activity
 from .practice_profiles import PROFILES
 
 DEV_PORT_OFFSET = int(os.getenv('JURIDIA_DEV_PORT_OFFSET', '0'))
@@ -225,11 +226,12 @@ def save_artifact(db: Session, data: dict, user: UserRow, kind: str):
         db.add(DraftVersion(draft_id=data['id'], version=data['version'], owner_id=user.id, case_id=data['case_id'], data=dict(data)))
     labels = {'cases': 'Expediente', 'documents': 'Documento', 'consultations': 'Consulta', 'drafts': 'Borrador'}
     if kind == 'consultations':
-        description = 'Revisión de riesgos guardada.' if data.get('risk_findings') else 'Consulta guardada.'
+        description = 'Revisión de riesgos guardada.' if 'risk_findings' in data else 'Consulta guardada.'
     else:
         description = f'{labels[kind]} {"actualizado" if old else "guardado"}.'
     record_activity(db, user.id, f'{kind}.updated' if old else f'{kind}.created',
-                    description, data.get('case_id', data['id']))
+                    description, data.get('case_id', data['id']), resource_id=data['id'],
+                    category='risk' if kind == 'consultations' and 'risk_findings' in data else None)
     try:
         db.commit()
     except IntegrityError:
@@ -381,7 +383,7 @@ def export_workspace(auth=Depends(identity), db: Session = Depends(db_session)):
     for draft in result['drafts']:
         revisions[(draft['id'], draft['version'])] = draft
     profile = db.get(ProfileRow, auth[0].id)
-    history = [activity_dict(row) for row in db.scalars(select(ActivityRow).where(ActivityRow.owner_id == auth[0].id).order_by(ActivityRow.created_at.desc()))]
+    history = account_history(db, auth[0].id)
     reviews = [row.data for row in db.scalars(select(DocumentReviewRow).where(DocumentReviewRow.owner_id == auth[0].id))]
     return {**result, 'draft_versions': list(revisions.values()), 'profile': profile.data if profile else {}, 'history': history, 'document_reviews': reviews,
             'files_note': 'Las fotos se descargan individualmente desde Documentos; no se incluyen los binarios en este JSON.'}
@@ -417,8 +419,11 @@ def delete_case(case_id: UUID, auth=Depends(identity), db: Session = Depends(db_
     db.execute(delete(DraftVersion).where(DraftVersion.owner_id == auth[0].id, DraftVersion.case_id == str(case_id)))
     db.execute(delete(DocumentFile).where(DocumentFile.owner_id == auth[0].id, DocumentFile.case_id == str(case_id)))
     db.execute(delete(DocumentReviewRow).where(DocumentReviewRow.owner_id == auth[0].id, DocumentReviewRow.case_id == str(case_id)))
+    case_events = select(ActivityRow.id).where(ActivityRow.owner_id == auth[0].id, ActivityRow.case_id == str(case_id))
+    db.execute(delete(ActivityResource).where(ActivityResource.activity_id.in_(case_events)))
     db.execute(delete(ActivityRow).where(ActivityRow.owner_id == auth[0].id, ActivityRow.case_id == str(case_id)))
     db.execute(delete(Artifact).where(Artifact.owner_id == auth[0].id, Artifact.case_id == str(case_id)))
+    record_activity(db, auth[0].id, 'cases.deleted', 'Eliminaste un expediente y su contenido.')
     db.commit()
 
 
@@ -466,6 +471,11 @@ async def upload_document(case_id: UUID, name: str, request: Request, auth=Depen
     return result['workspace_document']
 
 
+def general_chat_context():
+    return {'id': '', 'name': 'Chat general', 'country': '', 'region': '', 'locality': '',
+            'date': '', 'matter': '', 'context': '', 'status': 'En preparación'}
+
+
 @app.post('/api/consultations', status_code=201)
 def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_session)):
     require_cloud_consent(body.mode != 'document', body.consent)
@@ -481,7 +491,7 @@ def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_s
     if any(d.case_id != str(body.case_id) for d in documents):
         raise HTTPException(404, 'Recurso no disponible.')
     owner_id, token_hash = auth[0].id, auth[1].token_hash
-    context_snapshot = dict(context.data) if context else {'id': '', 'name': 'Chat general', 'country': '', 'region': '', 'locality': '', 'date': '', 'matter': '', 'context': '', 'status': 'En preparación'}
+    context_snapshot = dict(context.data) if context else general_chat_context()
     if example and example.procedure_id:
         context_snapshot['procedure_id'] = example.procedure_id
     conversation_id = str(body.conversation_id) if body.conversation_id else str(uuid4())
@@ -595,6 +605,7 @@ def delete_draft(draft_id: UUID, auth=Depends(identity), db: Session = Depends(d
     if not draft:
         raise HTTPException(404, 'Recurso no disponible.')
     db.execute(delete(DraftVersion).where(DraftVersion.draft_id == str(draft_id), DraftVersion.owner_id == auth[0].id))
+    record_activity(db, auth[0].id, 'drafts.deleted', 'Eliminaste un borrador y sus versiones.', draft.case_id)
     db.delete(draft); db.commit()
 
 
@@ -616,3 +627,5 @@ from .examples import router as examples_router  # noqa: E402
 app.include_router(examples_router)
 from .practice_routes import router as practice_router  # noqa: E402
 app.include_router(practice_router)
+from .account_history_examples import router as history_examples_router  # noqa: E402
+app.include_router(history_examples_router)

@@ -72,6 +72,37 @@ async function verifySeriesImage(selector) {
   await image.evaluate(element => element.decode());
 }
 
+async function reopenSavedRisk(workspace) {
+  const samples = workspace.consultations.filter(turn => turn.is_demo_script && turn.risk_findings?.length);
+  assert.ok(new Set(samples.map(turn => turn.conversation_id)).size >= 2);
+  const transmissions = [];
+  const track = request => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/consultations')) transmissions.push(request.url());
+  };
+  page.on('request', track);
+  try {
+    await go('Historial');
+    await page.getByLabel('Tipo de actividad').selectOption('risk');
+    const rows = page.locator('.activity-list li');
+    const example = samples[0];
+    if (example.case_id) await page.getByLabel('Expediente', { exact: true }).selectOption(example.case_id);
+    const firstTurn = samples.filter(t => t.conversation_id === example.conversation_id)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    const row = rows.filter({ hasText: firstTurn.question }).first();
+    await row.getByRole('button', { name: 'Abrir chat' }).click();
+    await page.getByRole('heading', { name: 'Chat', exact: true, level: 1 }).waitFor();
+    const transcript = page.getByRole('log', { name: 'Mensajes del chat' });
+    await transcript.getByText(example.question, { exact: true }).waitFor();
+    await transcript.getByRole('heading', { name: example.risk_findings[0].title }).waitFor();
+    await transcript.getByText(example.risk_findings[0].mitigation, { exact: true }).waitFor();
+    assert.equal(await page.getByRole('radio', { name: 'Revisar riesgos' }).isChecked(), true);
+    assert.equal(await page.getByRole('checkbox', { name: /Autorizo enviar/ }).isChecked(), false);
+    assert.deepEqual(transmissions, [], 'Reabrir un ejemplo no debe crear ni enviar una consulta');
+  } finally {
+    page.off('request', track);
+  }
+}
+
 const screenshotStyle = '.toast { visibility: hidden !important; }';
 
 async function screenshot(filename, fullPage = true) {
@@ -140,8 +171,7 @@ try {
         await page.locator('.document-register').getByText(workspace.documents[0].name, { exact: true }).first().waitFor();
         await go('Borradores');
         await page.getByRole('heading', { name: workspace.drafts[0].title, exact: true }).waitFor();
-        await go('Historial');
-        await page.locator('.activity-list li').first().waitFor();
+        await reopenSavedRisk(workspace);
       }
       await go('Expedientes');
       await page.getByRole('heading', { name: workspace.cases[0].name, exact: true }).waitFor();
@@ -185,6 +215,12 @@ try {
     await page.getByRole('button', { name: 'Entrar a mi espacio', exact: true }).click();
     assert.equal((await login).status(), 200, 'El formulario debe enviar las credenciales autocompletadas.');
     await page.getByRole('heading', { name: 'Chat', exact: true, level: 1 }).waitFor();
+  });
+
+  await check('Una cuenta personal recupera sus chats de riesgo de ejemplo', async () => {
+    const workspace = await (await page.request.get(webBase + '/api/workspace')).json();
+    assert.equal(workspace.cases.length, 0);
+    await reopenSavedRisk(workspace);
   });
 
   await check('Borradores permite crear el primer expediente desde la portada', async () => {
@@ -481,7 +517,8 @@ try {
     const corrected = workspace.documents.find(d => d.id === importedDocument.id);
     assert.equal(corrected.extraction_revision, 1);
     assert.equal(corrected.original_extraction.text, importedDocument.text);
-    assert.equal(workspace.consultations.length, 0);
+    assert.deepEqual(workspace.consultations.filter(t => !t.is_demo_script), []);
+    assert.ok(workspace.consultations.some(t => t.example_id === 'ticket-tienda' && t.is_demo_script));
     await go('Configuración');
     for (const [label, signature] of [['Abrir manual', '%PDF-'], ['Word', 'PK']]) {
       const url = await page.getByRole('link', { name: label, exact: true }).getAttribute('href');

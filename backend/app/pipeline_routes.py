@@ -317,5 +317,7 @@ def delete_document(document_id: str, db: Session = Depends(_db), user=Depends(_
     from .main import Artifact, delete_document as delete_workspace_document
     if db.get(Artifact, document_id):
         return delete_workspace_document(UUID(document_id), auth=(user, None), db=db)
+    from .records import record_activity
+    record_activity(db, user.id, 'documents.deleted', 'Eliminaste un documento de tu biblioteca privada.')
     db.delete(doc)
     db.commit()

@@ -106,3 +106,26 @@ it("ordena las conversaciones por su última actividad y muestra un botón por h
   expect(sidebar).toMatch(/Seguimiento de A.*Consulta B/);
   expect(sidebar).not.toContain("Inicio de A");
 });
+
+it("permite leer un hilo de riesgo guardado sin iniciar una consulta ni dar consentimiento", () => {
+  const consultations: Consultation[] = [
+    { id: "first", conversation_id: "risk-demo", question: "¿Qué reviso en mi ticket?", answer: "Compara los dos importes.",
+      case_id: "", is_demo_script: true, created_at: "2026-12-01T10:00:00Z", citations: [], outcome: "DOCUMENT_REVIEW",
+      context: { id: "", name: "", country: "México", region: "", locality: "", date: "", matter: "", context: "", status: "En preparación" },
+      disclaimer: "", risk_findings: [{ title: "Cobro distinto", level: "medium", category: "possible_breach",
+        exposure: "El cargo podría exceder el precio exhibido.", mitigation: "Conserva la etiqueta.", citation_indexes: [] }] },
+  ];
+  consultations.push({ ...consultations[0], id: "next", question: "¿Qué guardo?", answer: "Una copia del ticket.", created_at: "2026-12-01T11:00:00Z" });
+  const props = { data: { ...workspace, consultations }, selectedCase: "", initialQuestion: "",
+    health: status("gemini"), onCreateCase: noop, notify: noop,
+    onSubmit: async (): Promise<Consultation> => { throw new Error("No iniciar una consulta al leer"); },
+    onUpload: async () => savedPhoto };
+  const personal = renderToStaticMarkup(<ConsultationView {...props} />);
+  expect(personal).toContain("Riesgos · Ejemplo");
+  expect(personal).not.toContain("Una copia del ticket.");
+  const opened = renderToStaticMarkup(<ConsultationView {...props} initialThreadId="risk-demo" />);
+  expect(opened).toContain("Una copia del ticket.");
+  expect(opened).toContain("Riesgo medio");
+  expect(opened).toContain("Conserva la etiqueta.");
+  expect(opened).not.toMatch(/<input(?=[^>]*type="checkbox")[^>]*checked=/);
+});

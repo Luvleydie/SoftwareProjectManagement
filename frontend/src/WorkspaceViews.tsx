@@ -47,6 +47,7 @@ import { aiProviderLabel, isCloudAI, isKnownAI } from "./aiProvider";
 
 export function CasesView({
   data,
+  initialTasksCaseId,
   search,
   setSearch,
   onCreate,
@@ -54,6 +55,7 @@ export function CasesView({
   onAsk,
 }: {
   data: Workspace;
+  initialTasksCaseId?: string;
   search: string;
   setSearch: (s: string) => void;
   onCreate: () => void;
@@ -61,7 +63,7 @@ export function CasesView({
   onAsk: (c: Case) => void;
 }) {
   const [filter, setFilter] = useState("Todos");
-  const [tasksCase, setTasksCase] = useState<Case | null>(null);
+  const [tasksCase, setTasksCase] = useState<Case | null>(() => data.cases.find(c => c.id === initialTasksCaseId) || null);
   const query = normalizeSearch(search);
   const cases = data.cases.filter(
     (c) =>
@@ -166,6 +168,7 @@ const documentFilters: { value: ReviewGroup | "all"; label: string }[] = [
 
 export function DocumentsView({
   data,
+  initialDocumentId,
   onChatExamples,
   onCreateCase,
   onImported,
@@ -178,6 +181,7 @@ export function DocumentsView({
   health,
 }: {
   data: Workspace;
+  initialDocumentId?: string;
   onChatExamples: () => void;
   onCreateCase: () => void;
   onImported: (d: PrivateDocument) => void;
@@ -190,7 +194,7 @@ export function DocumentsView({
   health: ServiceHealth | null;
 }) {
   const [search, setSearch] = useState("");
-  const [opened, setOpened] = useState<PrivateDocument | null>(null);
+  const [opened, setOpened] = useState<PrivateDocument | null>(() => data.documents.find(d => d.id === initialDocumentId) || null);
   const [analyzing, setAnalyzing] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -509,6 +513,7 @@ export function DocumentsView({
 
 export function DraftsView({
   data,
+  initialDraftId,
   onCreateCase,
   onSave,
   onGenerate,
@@ -518,6 +523,7 @@ export function DraftsView({
   health,
 }: {
   data: Workspace;
+  initialDraftId?: string;
   onCreateCase: () => void;
   onSave: (d: Draft) => Promise<Draft>;
   onGenerate: (d: DraftInput) => Promise<Draft>;
@@ -527,7 +533,7 @@ export function DraftsView({
   health: ServiceHealth | null;
 }) {
   const [create, setCreate] = useState(false);
-  const [opened, setOpened] = useState<Draft | null>(null);
+  const [opened, setOpened] = useState<Draft | null>(() => data.drafts.find(d => d.id === initialDraftId) || null);
   const [caseId, setCaseId] = useState(data.cases[0]?.id || "");
   const [kind, setKind] = useState("Solicitud de aclaración");
   const [parties, setParties] = useState("");

@@ -37,6 +37,48 @@ def create_document(client, headers, case):
     return doc
 
 
+def test_saved_risk_examples_are_idempotent_private_and_available_without_ai(monkeypatch):
+    from app import legal
+
+    def unexpected_generation(*_args, **_kwargs):
+        pytest.fail('Opening a saved example must not generate a new answer')
+
+    monkeypatch.setattr(legal, 'generate_json', unexpected_generation)
+    path = '/api/workspace/history-examples'
+    with TestClient(app) as first, TestClient(app) as second:
+        assert first.post(path).status_code == 401
+        headers = account(first)
+        other_headers = account(second, 'Ema')
+        case = create_case(first, headers)
+        assert first.post(path).status_code == 403
+        assert first.post(path, headers=headers).status_code == 204
+        personal = first.get('/api/workspace').json()
+        assert [c['id'] for c in personal['cases']] == [case['id']]
+        samples = personal['consultations']
+        assert len(samples) == 4
+        assert all(t['is_demo_script'] and 'generation' not in t and not t['case_id'] for t in samples)
+        threads = {t['conversation_id'] for t in samples}
+        assert len(threads) == 2
+        assert {t['example_id'] for t in samples} == {'ticket-tienda', 'segunda-copia'}
+        for t in samples:
+            assert not t['input_document_ids']
+            assert {c['origin'] for c in t['citations']} <= {'official', 'example'}
+            finding = t['risk_findings'][0]
+            assert finding['mitigation'] and finding['citation_indexes']
+            assert any(t['citations'][i]['origin'] == 'official' for i in finding['citation_indexes'])
+        events = first.get('/api/history', params={'category': 'risk'}).json()
+        assert len(events) == 4 and {e['target']['id'] for e in events} == threads
+        assert all('ejemplo' in e['description'].lower() for e in events)
+        assert first.post(path, headers=headers).status_code == 204
+        assert first.get('/api/workspace').json()['consultations'] == samples
+        assert second.post(path, headers=other_headers).status_code == 204
+        assert threads.isdisjoint(t['conversation_id'] for t in second.get('/api/workspace').json()['consultations'])
+        first.post('/api/auth/logout', headers=headers)
+        login = first.post('/api/auth/login', json={'email': 'ana@example.com', 'password': 'UnaClaveDePrueba123!'})
+        assert first.post(path, headers={'X-CSRF-Token': login.json()['csrf']}).status_code == 204
+        assert first.get('/api/history', params={'category': 'risk'}).json() == events
+
+
 def test_chat_examples_match_downloads_and_return_real_requirements():
     from app.chat_examples import ATTACHMENTS, file_passage
     from app.catalog import PROCEDURES

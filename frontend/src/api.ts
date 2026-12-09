@@ -7,7 +7,7 @@ import type {
   ServiceHealth,
   User, PracticeProfile,
   Workspace,
-  Checklist, Procedure, Profile, HistoryEntry, OfficialSource, VectorIndexStatus,
+  Checklist, Procedure, Profile, HistoryEntry, HistoryCategory, OfficialSource, VectorIndexStatus,
   CaseTask, ExtractionFields,
   ExampleKit, DocumentReviewEntry,
 } from "./types";
@@ -69,7 +69,11 @@ export const api = {
   legalSources: () => request<OfficialSource[]>("/legal-sources"),
   profile: () => request<Profile>("/profile"),
   saveProfile: (value: Profile) => request<Profile>("/profile", { method: "PUT", body: JSON.stringify(value) }),
-  history: () => request<HistoryEntry[]>("/history"),
+  history: (filters: { category?: HistoryCategory | ""; case_id?: string; before?: string; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) if (value) query.set(key, String(value));
+    return request<HistoryEntry[]>(query.size ? `/history?${query}` : "/history");
+  },
   createExamples: () => request<ExampleKit>("/examples", { method: "POST", body: JSON.stringify({}) }),
   documentReviews: (documentId: string) => request<DocumentReviewEntry[]>(`/documents/${documentId}/reviews`),
   checklist: (caseId: string) => request<Checklist>(`/cases/${caseId}/checklist`),
@@ -114,6 +118,7 @@ export const api = {
     csrf = "";
   },
   workspace: () => request<Workspace>("/workspace"),
+  ensureHistoryExamples: () => request<void>("/workspace/history-examples", { method: "POST" }),
   exportWorkspace: () => request<Workspace & { draft_versions: Draft[] }>("/workspace/export"),
   saveCase: (value: Case) =>
     request<Case>(`/cases/${value.id}`, {

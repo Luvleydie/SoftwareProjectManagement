@@ -1,11 +1,43 @@
 """Fictional case files for the three browsable practice profiles."""
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
+from sqlalchemy import Column, String, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
+
 from .catalog import get_procedure
-from .legal import DISCLAIMER
-from .records import ActivityRow, DocumentFile, ProfileRow
+from .database import Base
+from .legal import DISCLAIMER, RiskOutput, retrieve_official_passages, validated_result
+from .practice_risks import FOLLOWUPS
+from .records import DocumentFile, ProfileRow, record_activity
+
+
+class HistorySeed(Base):
+    __tablename__ = 'practice_history_seeds'
+    owner_id = Column(String(36), primary_key=True)
+    seed_key = Column(String(60), primary_key=True)
+
+
+def claim_history_seed(db, owner_id, seed_key):
+    """Claim one edition per account in the same transaction as its examples."""
+    if db.get(HistorySeed, (owner_id, seed_key)):
+        return False
+    if db.get_bind().dialect.name == 'sqlite':
+        # A first SAVEPOINT on the legacy sqlite3 driver may commit on release.
+        stmt = sqlite_insert(HistorySeed).values(owner_id=owner_id, seed_key=seed_key)
+        return db.execute(stmt.on_conflict_do_nothing()).rowcount == 1
+    try:
+        with db.begin_nested():
+            db.add(HistorySeed(owner_id=owner_id, seed_key=seed_key))
+            db.flush()
+    except IntegrityError:
+        row = db.get(HistorySeed, (owner_id, seed_key), with_for_update=True)
+        if not row:
+            raise
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -113,8 +145,8 @@ def seed_profile(db, user, profile):
 
         def add(kind, data, minute, description):
             db.add(Artifact(id=data['id'], owner_id=user.id, case_id=case_id, kind=kind, data=data))
-            db.add(ActivityRow(id=str(uuid4()), owner_id=user.id, case_id=case_id, action=kind + '.created',
-                               description=description, created_at=(started + timedelta(minutes=minute)).isoformat()))
+            record_activity(db, user.id, kind + '.created', description, case_id, resource_id=data['id'],
+                            created_at=(started + timedelta(minutes=minute)).isoformat())
 
         add('cases', case, 0, 'Expediente de práctica: ' + file.title)
         documents = []
@@ -139,3 +171,93 @@ def seed_profile(db, user, profile):
                     'citations': [{'document_id': document['id'], 'title': document['name'], 'passage': document['text'],
                                    'locator': 'Texto del archivo', 'origin': 'private'}]}
             add('consultations', turn, 10 + pos, 'Conversación de ejemplo: ' + question)
+
+
+def scripted_risk_turn(question, answer, finding, passages, *, context, conversation_id, created_at, document_ids=()):
+    """Publish a labeled practice turn using the same citation checks as a live risk review."""
+    evidence = {p['passage_id']: p for p in passages}
+    ids = list(evidence)
+    result = RiskOutput(answer=answer, cited_passage_ids=ids, findings=[{**finding, 'cited_passage_ids': ids}],
+                        limitations=[], out_of_scope=False)
+    citations, findings = validated_result(result, evidence)
+    return {'id': str(uuid4()), 'case_id': context['id'], 'conversation_id': conversation_id,
+            'question': question, 'answer': answer, 'context': dict(context), 'created_at': created_at,
+            'is_demo_script': True, 'risk_findings': findings, 'citations': citations,
+            'input_document_ids': list(document_ids), 'disclaimer': DISCLAIMER,
+            'outcome': 'INSUFFICIENT_EVIDENCE' if finding['category'] == 'unclear' else 'DOCUMENT_REVIEW'}
+
+
+def add_case_followup(db, user, file, case, documents, anchor):
+    from .main import Artifact, DraftVersion
+
+    followup = FOLLOWUPS[file.documents[0][0]]
+    case_id = case.id
+    context = dict(case.data)
+    thread_id = str(uuid4())
+    passages = [{'passage_id': doc.id, 'document_id': doc.id, 'title': doc.data['name'],
+                 'passage': doc.data['text'], 'locator': 'Texto del archivo', 'origin': 'private'} for doc in documents]
+    # The cited guide belongs to the original exercise even if the user changed the case's procedure.
+    official = retrieve_official_passages(followup.turns[0].question, {'procedure_id': file.procedure})
+    official_passage = next(p for p in official if p['passage_id'] == followup.source_id)
+    for pos, example in enumerate(followup.turns):
+        clock = (anchor + timedelta(minutes=4 + pos * 2)).isoformat()
+        finding = asdict(example)
+        question, answer = finding.pop('question'), finding.pop('answer')
+        turn = scripted_risk_turn(question, answer, finding, [*passages, official_passage], context=context,
+                                  conversation_id=thread_id, created_at=clock, document_ids=[d.id for d in documents])
+        db.add(Artifact(id=turn['id'], owner_id=user.id, case_id=case_id, kind='consultations', data=turn))
+        record_activity(db, user.id, 'consultations.created', 'Chat de riesgos de ejemplo: ' + question,
+                        case_id, resource_id=turn['id'], category='risk', created_at=clock)
+
+    clock = (anchor + timedelta(minutes=8)).isoformat()
+    task = {'id': str(uuid4()), 'case_id': case_id, 'title': followup.task, 'notes': followup.draft_note,
+            'due_date': '', 'revision': 1, 'completed': False, 'created_at': clock,
+            'updated_at': clock, 'completed_at': None}
+    db.add(Artifact(id=task['id'], owner_id=user.id, case_id=case_id, kind='tasks', data=task))
+    record_activity(db, user.id, 'task.created', 'Pendiente de práctica: ' + task['title'], case_id,
+                    resource_id=task['id'], created_at=clock)
+
+    original = f'BORRADOR DE PRÁCTICA\n\n{file.draft_text}\n\n'
+    seed_time = (anchor - timedelta(minutes=1)).isoformat()
+    drafts = db.scalars(select(Artifact).where(Artifact.case_id == case_id, Artifact.owner_id == user.id,
+                                               Artifact.kind == 'drafts').with_for_update())
+    for draft in drafts:
+        data = draft.data
+        if (data['version'] == 1 and data.get('updated_at') == seed_time and data['title'] == file.draft_title
+                and data['text'] == data['original_text'] and data['text'].startswith(original)):
+            clock = (anchor + timedelta(minutes=9)).isoformat()
+            revised = {**data, 'version': 2, 'updated_at': clock,
+                       'text': data['text'].replace(original, original.rstrip() + '\n' + followup.draft_note + '\n\n', 1)}
+            draft.data = revised
+            db.add(DraftVersion(draft_id=draft.id, version=2, owner_id=user.id, case_id=case_id, data=revised))
+            record_activity(db, user.id, 'drafts.updated', 'Borrador de práctica revisado: ' + file.draft_title,
+                            case_id, resource_id=draft.id, created_at=clock)
+            break
+
+
+def ensure_practice_history(db, user, profile):
+    """Extend existing copies using their original conversations and surviving source IDs."""
+    from .main import Artifact
+
+    if not claim_history_seed(db, user.id, 'case-risk-chats-v1'):
+        return False
+    files = {file.dialogue[0][0]: file for file in profile.cases}
+    turns = db.scalars(select(Artifact).where(Artifact.owner_id == user.id, Artifact.kind == 'consultations',
+                       Artifact.data['question'].as_string().in_(files))).all()
+    original_turns = [turn for turn in turns if turn.data.get('is_demo_script')]
+    if original_turns:
+        first_turn = min(datetime.fromisoformat(turn.data['created_at']) for turn in original_turns)
+        record_activity(db, user.id, 'profile.created', 'Perfil de práctica de ' + profile.name + '.',
+                        created_at=(first_turn - timedelta(minutes=12)).isoformat(), category='profile')
+    for turn in original_turns:
+        file = files[turn.data['question']]
+        case = db.scalar(select(Artifact).where(Artifact.id == turn.case_id, Artifact.owner_id == user.id,
+                                                Artifact.kind == 'cases').with_for_update())
+        if not case:
+            continue
+        ids = turn.data['input_document_ids']
+        docs = db.scalars(select(Artifact).where(Artifact.id.in_(ids), Artifact.owner_id == user.id,
+                          Artifact.case_id == case.id, Artifact.kind == 'documents').with_for_update()).all()
+        if len(docs) == len(file.documents):
+            add_case_followup(db, user, file, case, docs, datetime.fromisoformat(turn.data['created_at']))
+    return True

@@ -66,7 +66,7 @@ def create_task(case_id: UUID, body: TaskInput, auth=Depends(identity), db=Depen
     data = {**body.model_dump(), 'id': str(uuid4()), 'case_id': str(case_id), 'revision': 1,
             'completed': False, 'created_at': now, 'updated_at': now, 'completed_at': None}
     db.add(Artifact(id=data['id'], owner_id=auth[0].id, case_id=str(case_id), kind='tasks', data=data))
-    record_activity(db, auth[0].id, 'task.created', 'Añadiste un pendiente.', str(case_id))
+    record_activity(db, auth[0].id, 'task.created', 'Añadiste un pendiente.', str(case_id), resource_id=data['id'])
     db.commit()
     return data
 
@@ -78,7 +78,7 @@ def update_task(case_id: UUID, task_id: UUID, body: TaskUpdate, auth=Depends(ide
     data = {**row.data, **body.model_dump(exclude={'expected_revision'}), 'revision': row.data['revision'] + 1,
             'updated_at': now, 'completed_at': (row.data['completed_at'] or now) if body.completed else None}
     row.data = data
-    record_activity(db, auth[0].id, 'task.updated', 'Actualizaste un pendiente.', str(case_id))
+    record_activity(db, auth[0].id, 'task.updated', 'Actualizaste un pendiente.', str(case_id), resource_id=row.id)
     db.commit()
     return data
 
