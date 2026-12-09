@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import {
   Scale,
   MessagesSquare,
@@ -44,6 +44,7 @@ const navigation = [
 
 export default function App() {
   const w = useWorkspace();
+  const [startWithFiles, setStartWithFiles] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const pageTitle = useRef<HTMLHeadingElement>(null);
   const {
@@ -52,6 +53,7 @@ export default function App() {
     navigate,
   } = w;
   function openSection(next: typeof view) {
+    setStartWithFiles(false);
     const moveFocus = w.mobileMenu;
     navigate(next);
     if (moveFocus) requestAnimationFrame(() => pageTitle.current?.focus());
@@ -162,6 +164,7 @@ export default function App() {
           {view === "documentos" && (
             <DocumentsView
               data={data}
+              onChatExamples={() => { setStartWithFiles(true); navigate("consultas"); }}
               onCreateCase={w.createCase}
               onImported={w.rememberDocument}
               onSave={w.saveDocument}
@@ -188,6 +191,7 @@ export default function App() {
           {(view === "consultas" || view === "inicio") && (
             <ConsultationView
               data={data}
+              startWithFiles={startWithFiles}
               selectedCase={w.chatCase}
               setSelectedCase={w.setChatCase}
               question={w.question}

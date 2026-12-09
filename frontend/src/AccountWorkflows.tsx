@@ -5,6 +5,7 @@ import type { Case, Checklist, Document as PrivateDocument, HistoryEntry, Offici
 import { blankCase, dateLabel } from "./domain";
 import { Empty, Modal, Notice } from "./components";
 import CaseForm from "./CaseForm";
+import ProcedureRequirements from "./ProcedureRequirements";
 import { aiProviderLabel, isKnownAI } from "./aiProvider";
 import ExtractionEditor from "./ExtractionEditor";
 import CaseTasksPanel from "./CaseTasksPanel";
@@ -203,7 +204,11 @@ export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile,
     {!API_MODE && <Notice>Esta demostración no guarda fotos ni tramita solicitudes. Abre la aplicación con cuentas para usar estos flujos.</Notice>}
     {loading && <p role="status">Cargando trámites…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="procedure-grid">{catalog.map(procedure => <article className="procedure-card" key={procedure.id}><FileCheck2 size={24} /><h3>{procedure.title}</h3><p>{procedure.description}</p><span className="small muted">{procedure.authority}</span><button className="button primary" disabled={!API_MODE} onClick={() => setCreating({ ...blankCase(), name: procedure.title, matter: procedure.matter, procedure_id: procedure.id, date: new Date().toLocaleDateString("en-CA") })}>Preparar este trámite</button></article>)}</div>
+    <div className="procedure-grid">{catalog.map(procedure => <article className="procedure-card" key={procedure.id}>
+      <FileCheck2 size={24} /><h3>{procedure.title}</h3><p>{procedure.description}</p><span className="small muted">{procedure.authority}</span>
+      <details className="requirements-disclosure"><summary>Ver qué necesitas</summary><ProcedureRequirements procedure={procedure} /></details>
+      <button className="button primary" disabled={!API_MODE} onClick={() => setCreating({ ...blankCase(), name: procedure.title, matter: procedure.matter, procedure_id: procedure.id, date: new Date().toLocaleDateString("en-CA") })}>Preparar este trámite</button>
+    </article>)}</div>
     <section className="checklist-panel">
       <div className="section-heading"><h2>Mis trámites</h2><label className="field">Expediente<select value={selected} onChange={e => { setRecentPhotoId(""); setSelected(e.target.value); }}><option value="">Selecciona un trámite</option>{data.cases.filter(c => c.procedure_id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
       <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId) ?? null} onOpen={setOpened} />

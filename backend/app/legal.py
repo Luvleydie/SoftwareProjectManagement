@@ -8,7 +8,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .ai import AIError, generate_json
-from .catalog import LEGAL_SOURCES, PROCEDURES
+from .catalog import LEGAL_SOURCES, PROCEDURES, procedure_passage
+from .chat_examples import ChatExample, file_passage
 
 DISCLAIMER = 'Apoyo informativo preliminar. No sustituye la asesoría de un profesional del derecho. Revisa el contenido antes de firmar, presentar o tomar una decisión vinculante.'
 
@@ -149,7 +150,8 @@ def validated_result(result: ConsultationOutput, evidence: dict) -> tuple[list[d
     if any(key not in evidence for key in cited_ids):
         raise AIError('La respuesta incluyó una cita sin respaldo en tus documentos o en el catálogo oficial. No se ha guardado.')
     def check(text, ids):
-        allowed = [evidence[key]['passage'] for key in ids if not findings or evidence[key]['origin'] == 'official']
+        allowed = [evidence[key]['passage'] for key in ids if evidence[key]['origin'] == 'official'
+                   or (not findings and evidence[key]['origin'] == 'private')]
         ensure_no_invented_authority(text, '\n'.join(allowed))
         if re.search(r'https?://|www\.', text, flags=re.I):
             raise AIError('La IA incluyó un enlace fuera del sistema de citas. No se ha guardado; vuelve a intentarlo.')
@@ -181,23 +183,21 @@ def retrieve_official_passages(question: str, context: dict) -> list[dict]:
     terms = {'curp-correccion': ('curp', 'correccion'), 'acta-nacimiento': ('acta', 'nacimiento'), 'queja-profeco': ('profeco', 'queja', 'consumidor', 'compra')}
     for procedure in PROCEDURES:
         if context.get('procedure_id') == procedure['id'] or any(word in search for word in terms[procedure['id']]):
-            passage = procedure['scope'] + '\n' + '\n'.join(
-                f'{"Requerido en esta modalidad" if item["required"] else "Apoyo opcional"}: {item["label"]}. {item["description"]}'
-                for item in procedure['requirements']) + '\nPasos: ' + ' '.join(procedure['steps'])
+            passage = procedure_passage(procedure)
             selected.append({'passage_id': f'guide:{procedure["id"]}', 'document_id': f'official:guide:{procedure["id"]}',
                              'title': procedure['title'], 'passage': passage, 'locator': 'Guía resumida de preparación; confirma la modalidad',
                              'origin': 'official', 'url': procedure['sources'][0]['url'], 'reviewed_at': procedure['reviewed_at']})
     return selected[:6]
 
 
-def prepare_answer(question: str, context: dict, documents: list[dict], history: list[dict] | None = None, *, owner_id: str | None = None, consent: bool = False, risk_review: bool = False) -> dict:
+def prepare_answer(question: str, context: dict, documents: list[dict], history: list[dict] | None = None, *, owner_id: str | None = None, consent: bool = False, risk_review: bool = False, example: ChatExample | None = None) -> dict:
     started = time.monotonic()
     passages = retrieve_passages(question, context, documents)
     model_context = {k: v for k, v in context.items() if k not in {'id', 'status'}}
     model_context['context'] = model_context.get('context', '')[:1000]
     official = retrieve_official_passages(question, context)
     retrieval = {'method': 'keyword', 'detail': 'Selección por palabras clave.'}
-    greeting = not risk_review and not documents and not history and bool(re.fullmatch(r'(hola|buenos dias|buenas tardes|buenas noches|buenas|gracias|que puedes hacer|como te llamas)[ !?.¿¡,]*', normalize(question).strip()))
+    greeting = not example and not risk_review and not documents and not history and bool(re.fullmatch(r'(hola|buenos dias|buenas tardes|buenas noches|buenas|gracias|que puedes hacer|como te llamas)[ !?.¿¡,]*', normalize(question).strip()))
     if owner_id and not greeting and consent:
         from .ai import provider_name
         from .vector_search import VectorError, catalog_passages, embedding_config, retrieve_vectors
@@ -217,17 +217,23 @@ def prepare_answer(question: str, context: dict, documents: list[dict], history:
                 retrieval['detail'] = 'Búsqueda por significado en los documentos seleccionados y el catálogo de México.'
         except VectorError as error:
             retrieval = {'method': 'keyword', 'detail': f'Búsqueda por palabras clave. {error}'}
+    try:
+        samples = [file_passage(example)] if example and example.filename else []
+    except (OSError, ValueError):
+        raise AIError('No se pudo leer el archivo de práctica. Comprueba que esté disponible para descargar.') from None
     if risk_review:
         # A general request such as "revisa este contrato" can name no legal topic.
         # Use only the selected passages and the history already scoped to this case.
-        context_terms = ' '.join(p['passage'] for p in passages[:2])
+        context_terms = ' '.join(p['passage'] for p in [*samples, *passages[:2]])
         if history:
             context_terms += ' ' + history[-1]['question']
         related = retrieve_official_passages(context_terms, {}) if context_terms else []
         official = list({p['passage_id']: p for p in [*official, *related]}.values())
     # Cap the evidence sent for generation, even in the hybrid path.
     used, evidence = 0, []
-    for passage in [*passages[:2], *official[:3], *passages[2:], *official[3:]]:
+    if example and example.procedure_id:
+        official.sort(key=lambda p: p['passage_id'] != f'guide:{example.procedure_id}')
+    for passage in [*samples, *passages[:2], *official[:3], *passages[2:], *official[3:]]:
         if used + len(passage['passage']) > 7500 or len(evidence) >= 8:
             continue
         evidence.append(passage)
@@ -241,12 +247,27 @@ def prepare_answer(question: str, context: dict, documents: list[dict], history:
     instructions += '\n' + SAUL_VOICE
     if risk_review:
         instructions += '\n' + RISK_INSTRUCTIONS
-    result, generation = generate_json(instructions, {'question': question, 'conversation_history': (history or [])[-3:], 'event_context': model_context, 'official_legal_sources': official, 'private_passages': passages}, RiskOutput if risk_review else ConsultationOutput)
+    payload = {'question': question, 'conversation_history': (history or [])[-3:], 'event_context': model_context, 'official_legal_sources': official, 'private_passages': passages}
+    if samples:
+        payload['example_passages'] = samples
+        instructions += '\nEl usuario seleccionó el archivo ficticio de example_passages. Al comparar campos, transcribe la etiqueta y los dos valores tal como aparecen. Si pide un cálculo, escribe en answer la operación con las cifras del archivo, el resultado y la unidad. Distingue sus datos de lo que falta y cita su passage_id al usarlo, también en el hallazgo que lo use. Para conclusiones jurídicas cita además la fuente oficial pertinente. El archivo solo acredita hechos del ejercicio.'
+    if example and example.procedure_id:
+        instructions += '\nAl explicar los requisitos, cita el passage_id de la guía seleccionada en event_context.procedure_id. Explica qué necesita quien decide solicitar esa modalidad. La lista de documentos requeridos no implica que la persona tenga la obligación de iniciar el trámite. Distingue datos de búsqueda y fotos opcionales.'
+    result, generation = generate_json(instructions, payload, RiskOutput if risk_review else ConsultationOutput)
     generation['chat_style'] = 'saul'
     generation['retrieval'] = retrieval
     generation['total_duration_ms'] = round((time.monotonic() - started) * 1000)
-    by_id = {p['passage_id']: p for p in [*passages, *official]}
+    by_id = {p['passage_id']: p for p in evidence}
+    if greeting:
+        by_id = {}
     citations, findings = validated_result(result, by_id)
+    if example and question == example.prompt:
+        required = (samples[0]['document_id'] if samples else
+                    f'official:guide:{example.procedure_id}' if example.procedure_id else None)
+        cited_in_findings = {citations[i]['document_id'] for f in findings for i in f['citation_indexes']}
+        if required and (not any(c['document_id'] == required for c in citations)
+                         or (samples and findings and required not in cited_in_findings)):
+            raise AIError('La respuesta omitió la fuente del ejemplo seleccionado. Vuelve a enviar la consulta.')
     outcome = 'OUT_OF_SCOPE' if result.out_of_scope else 'DOCUMENT_REVIEW' if citations else 'INSUFFICIENT_EVIDENCE'
     if findings and not result.out_of_scope and all(f['category'] == 'unclear' for f in findings):
         outcome = 'INSUFFICIENT_EVIDENCE'

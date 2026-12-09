@@ -1,5 +1,13 @@
 # Verificación de la integración
 
+## Ejemplos del chat y requisitos de trámites, 8 de diciembre de 2026
+
+Desde el navegador se probaron las ocho preguntas, los cuatro archivos ficticios y las tres guías con una cuenta temporal y Gemini. Cada clic inició una conversación con el texto elegido. Al volver al historial, el chat conservó el archivo para responder una pregunta de seguimiento. Las cuatro descargas coincidieron byte por byte con los archivos leídos por la aplicación. La prueba dejó 16 mensajes de consulta en la cuenta y ningún expediente ni documento privado.
+
+En el ticket, la diferencia entre el precio anunciado y el cobrado fue de $150 MXN. En la orden de reparación quedaron $600 MXN por pagar. Las guías de corrección de CURP, copia de acta y queja ante PROFECO mostraron sus requisitos antes de abrir un expediente y enlazaron a la autoridad correspondiente.
+
+Durante la prueba con Gemini, una solicitud de la guía de CURP recibió un error temporal y el botón de reintento la completó. Pasaron 144 pruebas del backend, 21 de interfaz y 24 recorridos de navegador con el proveedor de prueba. Estos últimos cubrieron el doble clic, la descarga, el reintento tras una interrupción y la consulta de requisitos. La interfaz compiló para producción.
+
 ## Consultas de riesgos con Saul, 8 de diciembre de 2026
 
 Se usaron cuentas temporales de MySQL, datos ficticios y la aplicación conectada a Gemini 3.5 Flash-Lite. Las dos capturas de la exposición provienen de respuestas del proveedor con recuperación vectorial.

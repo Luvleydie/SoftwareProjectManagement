@@ -256,14 +256,12 @@ def index_documents(owner_id, case_id, documents, consent=False):
 
 
 def catalog_passages():
-    from .catalog import LEGAL_SOURCES, PROCEDURES
+    from .catalog import LEGAL_SOURCES, PROCEDURES, procedure_passage
     values = [{'passage_id': f'law:{law["id"]}', 'document_id': f'official:{law["id"]}',
                'title': law['title'], 'passage': law['summary'], 'locator': law['locator'],
                'origin': 'official', 'url': law['url'], 'reviewed_at': law['reviewed_at']} for law in LEGAL_SOURCES]
     for procedure in PROCEDURES:
-        passage = procedure['scope'] + '\n' + '\n'.join(
-            f'{"Requerido en esta modalidad" if item["required"] else "Apoyo opcional"}: {item["label"]}. {item["description"]}'
-            for item in procedure['requirements']) + '\nPasos: ' + ' '.join(procedure['steps'])
+        passage = procedure_passage(procedure)
         values.append({'passage_id': f'guide:{procedure["id"]}', 'document_id': f'official:guide:{procedure["id"]}',
                        'title': procedure['title'], 'passage': passage,
                        'locator': 'Guía resumida de preparación; confirma la modalidad', 'origin': 'official',

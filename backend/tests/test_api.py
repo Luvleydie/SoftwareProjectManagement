@@ -37,6 +37,74 @@ def create_document(client, headers, case):
     return doc
 
 
+def test_chat_examples_match_downloads_and_return_real_requirements():
+    from app.chat_examples import ATTACHMENTS, file_passage
+    from app.catalog import PROCEDURES
+
+    with TestClient(app) as c:
+        catalog = c.get('/api/chat/examples').json()
+        assert len(catalog['questions']) == 8
+        assert [card['procedure'] for card in catalog['procedures']] == PROCEDURES
+        markers = {'ticket-tienda': '$650', 'orden-servicio': '$300', 'cotejo-curp': 'Segundo apellido: Vela', 'ficha-acta': 'pendiente de confirmar'}
+        assert len(catalog['files']) == len(markers)
+        for card, fixture in zip(catalog['files'], ATTACHMENTS):
+            download = c.get(card['file']['url'])
+            assert download.status_code == 200 and fixture.filename in download.headers['content-disposition']
+            assert card['file']['name'] == fixture.filename
+            assert markers[fixture.id] in file_passage(fixture)['passage']
+        assert c.get('/api/chat/examples/apellido-curp/file').status_code == 404
+        assert c.get('/api/chat/examples/no-existe/file').status_code == 404
+
+
+def test_chat_example_consent_context_and_followup(monkeypatch):
+    from app import legal
+    from app.chat_examples import EXAMPLES
+    seen = []
+    def generate(_system, data, schema):
+        seen.append(data)
+        ids = [p['passage_id'] for p in data.get('example_passages', [])]
+        return schema(answer='La orden contiene un anticipo y un precio total.', cited_passage_ids=ids,
+                      limitations=[], out_of_scope=False), {'model': 'prueba', 'provider': 'test'}
+    monkeypatch.setattr(legal, 'generate_json', generate)
+    with TestClient(app) as c:
+        headers = account(c)
+        thread = str(uuid4())
+        target = EXAMPLES['orden-servicio']
+        payload = {'question': target.prompt, 'example_id': target.id, 'conversation_id': thread, 'mode': 'ai'}
+        assert c.post('/api/consultations', json=payload, headers=headers).status_code == 422
+        payload['consent'] = True
+        case = create_case(c, headers)
+        for change in ({'case_id':case['id']}, {'document_ids':[str(uuid4())]}, {'mode':'document'}, {'example_id':'inexistente'}):
+            assert c.post('/api/consultations', json={**payload, **change}, headers=headers).status_code == 422
+        assert not seen
+        # Even a reused conversation ID cannot copy a private turn into the example.
+        original = {'question': 'Dato reservado de la conversación original.', 'conversation_id': thread, 'consent': True}
+        assert c.post('/api/consultations', json=original, headers=headers).status_code == 201
+        reply = c.post('/api/consultations', json=payload, headers=headers)
+        assert reply.status_code == 201, reply.text
+        assert seen[-1]['conversation_history'] == seen[-1]['private_passages'] == []
+        assert reply.json()['citations'][0]['origin'] == 'example' and reply.json()['input_document_ids'] == []
+        assert c.post('/api/consultations', json={**payload, 'question':'¿Cuál era el anticipo?'}, headers=headers).status_code == 201
+        assert [turn['question'] for turn in seen[-1]['conversation_history']] == [target.prompt]
+        assert c.get('/api/workspace').json()['documents'] == []
+        assert any(row.get('example_id') == target.id for row in c.get('/api/workspace').json()['consultations'])
+
+
+def test_file_example_cannot_be_published_without_its_own_evidence(monkeypatch):
+    from app import legal
+    from app.chat_examples import EXAMPLES
+    def omit(_system, _data, schema):
+        return schema(answer='Respuesta que no cita el archivo elegido.', cited_passage_ids=[],
+                      limitations=[], out_of_scope=False), {'model':'prueba', 'provider':'test'}
+    monkeypatch.setattr(legal, 'generate_json', omit)
+    with TestClient(app) as c:
+        headers = account(c)
+        example = EXAMPLES['ficha-acta']
+        response = c.post('/api/consultations', json={'question': example.prompt, 'example_id': example.id, 'consent': True}, headers=headers)
+        assert response.status_code == 503 and 'fuente del ejemplo' in response.json()['detail']
+        assert c.get('/api/workspace').json()['consultations'] == []
+
+
 def test_risk_mode_requires_consent_and_persists_only_under_the_owner(monkeypatch):
     from app import legal
     def generate(_prompt, _payload, schema):

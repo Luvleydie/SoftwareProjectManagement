@@ -121,6 +121,7 @@ export interface Procedure {
   description: string;
   authority: string;
   scope: string;
+  preparation?: string[];
   requirements: { id: string; label: string; description: string; required: boolean; accepted_kinds: string[] }[];
   steps: string[];
   sources: OfficialSource[];
@@ -139,7 +140,7 @@ export interface Citation {
   title: string;
   passage: string;
   locator: string;
-  origin: "private" | "official";
+  origin: "private" | "official" | "example";
   url?: string;
 }
 export interface GenerationMetadata {
@@ -169,6 +170,15 @@ export interface ServiceHealth {
   legal_corpus_ready: boolean;
 }
 export type ConsultationMode = "ai" | "risk" | "document";
+export interface ChatExample {
+  id: string;
+  title: string;
+  prompt: string;
+  mode: "ai" | "risk";
+  file?: { name: string; url: string };
+  procedure?: Procedure;
+}
+export type ChatExamplesCatalog = Record<"questions" | "files" | "procedures", ChatExample[]>;
 export interface RiskFinding {
   category: "possible_breach" | "conditional" | "unclear";
   level: "low" | "medium" | "high" | "unknown";
@@ -178,6 +188,7 @@ export interface RiskFinding {
   citation_indexes: number[];
 }
 export interface Consultation {
+  example_id?: string;
   conversation_id?: string;
   id: string;
   case_id: string;

@@ -1,0 +1,10 @@
+Ficha para buscar una copia de acta de nacimiento
+Archivo de práctica con datos ficticios
+
+Persona registrada: Sofía Lira Montes
+Fecha de nacimiento: 22 de septiembre de 1992
+Lugar de nacimiento: pendiente de confirmar
+
+Sofía ya recibió la primera copia certificada de su registro. Ahora quiere otra
+copia digital. No tiene la CURP a la mano. Tiene acceso a su cuenta Llave MX.
+Aún no ha hecho ningún pago.

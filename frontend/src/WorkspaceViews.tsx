@@ -166,6 +166,7 @@ const documentFilters: { value: ReviewGroup | "all"; label: string }[] = [
 
 export function DocumentsView({
   data,
+  onChatExamples,
   onCreateCase,
   onImported,
   onSave,
@@ -177,6 +178,7 @@ export function DocumentsView({
   health,
 }: {
   data: Workspace;
+  onChatExamples: () => void;
   onCreateCase: () => void;
   onImported: (d: PrivateDocument) => void;
   onSave: (d: PrivateDocument) => Promise<void>;
@@ -345,7 +347,10 @@ export function DocumentsView({
         />
       </div>}
       <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId && doc.case_id === uploadCase) ?? null} onOpen={setOpened} />
-      {API_MODE && <div className="example-entry"><span>Documentos de práctica</span><button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button></div>}
+      {API_MODE && <div className="example-entry"><span>Documentos de práctica</span>
+        <button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button>
+        <button className="button secondary" disabled={busy} onClick={onChatExamples}>Archivos de ejemplo para el chat</button>
+      </div>}
       {data.cases.length > 0 && <section className="document-register" aria-labelledby="document-register-title">
         <h2 id="document-register-title">Archivo de documentos</h2>
         <div className="view-toolbar">

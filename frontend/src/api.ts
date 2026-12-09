@@ -1,6 +1,6 @@
 import type {
   Case,
-  Consultation, ConsultationMode,
+  Consultation, ConsultationMode, ChatExamplesCatalog,
   Document,
   Draft,
   DraftInput,
@@ -51,6 +51,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return response.json();
 }
 export const api = {
+  chatExamples: () => request<ChatExamplesCatalog>("/chat/examples"),
   procedures: () => request<Procedure[]>("/procedures"),
   legalSources: () => request<OfficialSource[]>("/legal-sources"),
   profile: () => request<Profile>("/profile"),
@@ -119,7 +120,7 @@ export const api = {
     }),
   deleteDocument: (docId: string) =>
     request<void>(`/documents/${docId}`, { method: "DELETE" }),
-  consult: (caseId: string, question: string, documentIds: string[], mode: ConsultationMode, conversationId?: string, consent = false) =>
+  consult: (caseId: string, question: string, documentIds: string[], mode: ConsultationMode, conversationId?: string, consent = false, exampleId?: string) =>
     request<Consultation>("/consultations", {
       method: "POST",
       body: JSON.stringify({
@@ -129,6 +130,7 @@ export const api = {
         document_ids: documentIds,
         mode,
         consent,
+        example_id: exampleId,
       }),
     }),
   saveDraft: (value: Draft) =>

@@ -60,20 +60,31 @@ def main():
                  'text': 'DOCUMENTO SINTÉTICO DE PRUEBA. ' + '. '.join(fields.values())}, generation)
 
     def generate(_system, data, schema, **_kwargs):
+        samples = data.get('example_passages', [])
+        sample_ids = [p['passage_id'] for p in samples]
         if schema is legal.RiskOutput:
-            price = next(p['passage_id'] for p in data['official_legal_sources'] if p['document_id'] == 'official:lfpc-precios-cargos')
+            sources = {p['document_id']: p['passage_id'] for p in data['official_legal_sources']}
+            price = sources.get('official:lfpc-precios-cargos')
             value = {
                 'answer': 'Vamos a comparar el precio anunciado con el cobro en tu ticket.',
-                'cited_passage_ids': [price], 'limitations': [], 'out_of_scope': False,
+                'cited_passage_ids': [], 'limitations': [], 'out_of_scope': False,
                 'findings': [{'title': 'El precio del ticket', 'category': 'possible_breach', 'level': 'medium',
                               'exposure': 'La diferencia podría representar un cobro mayor al precio ofrecido.',
                               'mitigation': 'Conserva la etiqueta y el ticket, y solicita la aclaración al proveedor.',
-                              'cited_passage_ids': [price]}],
+                              'cited_passage_ids': [price, *sample_ids]}],
             }
+            if not price:
+                value['answer'] = 'Necesitamos identificar el trámite y el cobro para revisar el ejemplo.'
+                value['findings'] = [{'title': 'Identificar el cobro', 'category': 'unclear', 'level': 'unknown',
+                                      'exposure': 'Faltan datos para clasificar el cargo.', 'mitigation': 'Comprueba el concepto y la entidad.',
+                                      'cited_passage_ids': sample_ids}]
         elif schema is legal.ConsultationOutput:
             passages = data.get('official_legal_sources', [])
+            guide_id = 'guide:' + (data['event_context'].get('procedure_id') or '')
+            guide = next((p for p in passages if p['passage_id'] == guide_id), None)
+            cited = [guide['passage_id']] if guide else [passages[0]['passage_id']] if passages else []
             value = {'answer': 'Respuesta de prueba automatizada. Puedes organizar tus documentos y revisar las fuentes oficiales del catálogo antes de continuar.',
-                     'cited_passage_ids': [passages[0]['passage_id']] if passages else [],
+                     'cited_passage_ids': [*sample_ids, *cited],
                      'limitations': ['Respuesta simulada para comprobar la interfaz; no es asesoría.'], 'out_of_scope': False}
         else:
             value = {'text': 'BORRADOR DE PRUEBA. Este contenido simulado comprueba la persistencia del editor sin usar un proveedor externo.',

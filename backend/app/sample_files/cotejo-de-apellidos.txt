@@ -1,0 +1,18 @@
+Cotejo de datos antes de una corrección de CURP
+Archivo de práctica con datos ficticios
+
+Transcripción del acta de nacimiento
+Nombre: Elisa
+Primer apellido: Marín
+Segundo apellido: Vera
+Fecha de nacimiento: 14 de marzo de 1994
+Lugar de nacimiento: Durango, Durango
+
+Transcripción de la constancia CURP
+Nombre: Elisa
+Primer apellido: Marín
+Segundo apellido: Vela
+Fecha de nacimiento: 14 de marzo de 1994
+Lugar de nacimiento: Durango, Durango
+
+La titular comparó ambos documentos antes de acudir personalmente al módulo.

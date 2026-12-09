@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from .database import Base, DATABASE_URL, engine, SessionLocal, database_status
 from .ai import AIError, ai_status
 from .legal import prepare_answer, prepare_draft, prepare_document_review, prepare_template
+from .chat_examples import EXAMPLES as CHAT_EXAMPLES, router as chat_examples_router
 from . import models as _models  # noqa: F401 — registers LegalSource/SourceVersion with Base
 from . import pipeline_models as _pipeline_models  # noqa: F401 — registers IngestedDocument
 from . import vector_models as _vector_models  # noqa: F401
@@ -90,6 +91,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title='Better Call Saul API', version='0.5.0', lifespan=lifespan)
 app.include_router(sources_router)
 app.include_router(pipeline_router)
+app.include_router(chat_examples_router)
 attempts: dict[str, deque] = defaultdict(deque)
 attempt_lock = Lock()
 
@@ -271,6 +273,7 @@ class QueryInput(BaseModel):
     document_ids: list[UUID] = Field(default_factory=list, max_length=20)
     mode: Literal['ai', 'risk', 'document'] = 'ai'
     consent: bool = False
+    example_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class DraftInput(BaseModel):
@@ -453,6 +456,11 @@ async def upload_document(case_id: UUID, name: str, request: Request, auth=Depen
 @app.post('/api/consultations', status_code=201)
 def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_session)):
     require_cloud_consent(body.mode != 'document', body.consent)
+    example = CHAT_EXAMPLES.get(body.example_id)
+    if body.example_id and example is None:
+        raise HTTPException(422, 'El ejemplo seleccionado no existe.')
+    if example and (body.case_id or body.document_ids or body.mode == 'document'):
+        raise HTTPException(422, 'Los ejemplos se consultan en un chat propio con los datos de práctica.')
     context = owned(db, str(body.case_id), auth[0].id, 'cases') if body.case_id else None
     if not body.question.strip():
         raise HTTPException(422, 'Escribe una consulta.')
@@ -461,10 +469,13 @@ def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_s
         raise HTTPException(404, 'Recurso no disponible.')
     owner_id, token_hash = auth[0].id, auth[1].token_hash
     context_snapshot = dict(context.data) if context else {'id': '', 'name': 'Chat general', 'country': '', 'region': '', 'locality': '', 'date': '', 'matter': '', 'context': '', 'status': 'En preparación'}
+    if example and example.procedure_id:
+        context_snapshot['procedure_id'] = example.procedure_id
     conversation_id = str(body.conversation_id) if body.conversation_id else str(uuid4())
     previous = [dict(row.data) for row in db.scalars(select(Artifact).where(
         Artifact.owner_id == owner_id, Artifact.kind == 'consultations', Artifact.case_id == context_snapshot['id']))
-        if row.data.get('conversation_id') == conversation_id and row.data.get('generation')]
+        if row.data.get('conversation_id') == conversation_id and row.data.get('generation')
+        and row.data.get('example_id') == body.example_id]
     previous.sort(key=lambda item: item['created_at'])
     # Old document claims are included only when their source documents are selected again.
     selected_ids = {str(value) for value in body.document_ids}
@@ -481,8 +492,10 @@ def consult(body: QueryInput, auth=Depends(identity), db: Session = Depends(db_s
             answer = prepare_document_review(body.question.strip(), context_snapshot, document_snapshots)
         else:
             answer = prepare_answer(body.question.strip(), context_snapshot, document_snapshots, history,
-                                    owner_id=owner_id, consent=body.consent, risk_review=body.mode == 'risk')
+                                    owner_id=owner_id, consent=body.consent, risk_review=body.mode == 'risk', example=example)
         answer['conversation_id'] = conversation_id
+        if example:
+            answer['example_id'] = example.id
     except AIError as error:
         raise HTTPException(503, str(error)) from None
     user = validate_publication(db, owner_id, token_hash, context_snapshot['id'], [d['id'] for d in document_snapshots], expected_documents=document_snapshots)

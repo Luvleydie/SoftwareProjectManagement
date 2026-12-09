@@ -76,17 +76,22 @@ PROCEDURES = [
         'description': 'Organiza los datos para buscar una copia digital en el portal oficial del Registro Civil.',
         'authority': 'Registro Civil · Plataforma Nacional del Registro Civil',
         'scope': 'México. Copia de un nacimiento ya registrado. No cubre registro por primera vez, rectificación judicial ni actas que no aparecen en el sistema.',
+        'preparation': [
+            'Acceso a una cuenta Llave MX.',
+            'CURP o nombre completo, fecha y lugar de nacimiento de la persona registrada.',
+            'Medio de pago en línea para la copia digital. El importe depende de la entidad.',
+        ],
         'requirements': [
-            {'id': 'curp-apoyo', 'label': 'CURP o datos personales', 'description': 'Para la búsqueda basta la CURP o los datos del acta. Subir una foto aquí es opcional y solo ayuda a comparar.', 'required': False, 'accepted_kinds': ['curp', 'birth_certificate']},
+            {'id': 'curp-apoyo', 'label': 'Foto de la CURP o del acta', 'description': 'Sirve para comparar la captura de los datos de búsqueda con el documento que tienes a mano.', 'required': False, 'accepted_kinds': ['curp', 'birth_certificate']},
             {'id': 'pago', 'label': 'Comprobante del pago, si ya lo hiciste', 'description': 'Guárdalo como respaldo. Confirma el importe y el medio de pago en el portal oficial de la autoridad.', 'required': False, 'accepted_kinds': ['receipt']},
         ],
         'steps': [
             'Ten a mano la CURP o el nombre completo, fecha y lugar de nacimiento de la persona registrada.',
-            'Abre la Plataforma Nacional del Registro Civil y revisa los datos antes de continuar.',
+            'Inicia sesión con Llave MX en la Plataforma Nacional del Registro Civil y revisa los datos antes de continuar.',
             'Confirma el importe indicado por el portal, realiza allí el pago cuando corresponda y descarga la copia. Si no aparece, consulta al Registro Civil de la entidad.',
         ],
         'sources': [{'title': 'Registro Civil: requisitos de acta en línea', 'url': 'https://www.miregistrocivil.gob.mx/public/actas/commons/RequisitosTramites.xhtml?idTramite=1'}],
-        'reviewed_at': REVIEWED_AT,
+        'reviewed_at': '2026-12-08',
     },
     {
         'id': 'queja-profeco', 'title': 'Preparar una queja ante PROFECO',
@@ -115,3 +120,12 @@ PROCEDURES = [
 def get_procedure(procedure_id: str) -> dict | None:
     value = next((item for item in PROCEDURES if item['id'] == procedure_id), None)
     return deepcopy(value) if value else None
+
+
+def procedure_passage(procedure: dict) -> str:
+    lines = [procedure['scope'], *procedure.get('preparation', [])]
+    for item in procedure['requirements']:
+        kind = 'Requerido en esta modalidad' if item['required'] else 'Apoyo opcional'
+        lines.append(f'{kind}: {item["label"]}. {item["description"]}')
+    lines.append('Pasos: ' + ' '.join(procedure['steps']))
+    return '\n'.join(lines)

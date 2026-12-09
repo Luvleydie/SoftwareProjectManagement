@@ -30,7 +30,7 @@ export default function RiskFindings({ findings, citations }: { findings: RiskFi
         {finding.citation_indexes.map(index => {
           const c = citations[index];
           if (!c) return null;
-          return <li key={index}>{c.origin === "official" && c.url
+          return <li key={index}>{c.origin !== "private" && c.url
             ? <a href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
             : <span>{c.title} · {c.locator}</span>}</li>;
         })}

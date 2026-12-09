@@ -225,9 +225,10 @@ export function useWorkspace() {
     mode: ConsultationMode,
     conversationId?: string,
     consent = false,
+    exampleId?: string,
   ): Promise<Consultation> {
     if (!API_MODE) throw new Error("El chat necesita el servidor y un proveedor de IA. Inicia la aplicación con cuentas.");
-    const result = await api.consult(caseId, text, docs, mode, conversationId, consent);
+    const result = await api.consult(caseId, text, docs, mode, conversationId, consent, exampleId);
     setData((p) => ({ ...p, consultations: [result, ...p.consultations] }));
     return result;
   }
