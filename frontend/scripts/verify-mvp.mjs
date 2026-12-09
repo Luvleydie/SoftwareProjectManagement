@@ -191,7 +191,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'Horizontal overflow on login mobile');
     await screenshot('mvp-login-mobile.png');
     await page.setViewportSize({ width: 1440, height: 1080 });
-    await page.getByRole('button', { name: '¿Primera vez? Crea una cuenta', exact: true }).click();
+    await page.getByRole('button', { name: 'Registrar nuevo usuario', exact: true }).click();
     await page.getByLabel('Nombre', { exact: true }).fill('Ana QA');
     await page.getByLabel('Correo electrónico', { exact: true }).fill(accountEmail);
     await page.getByLabel('Contraseña', { exact: true }).fill(accountPassword);

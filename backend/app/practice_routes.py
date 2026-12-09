@@ -38,7 +38,7 @@ def list_profiles(request: Request, response: Response):
 @router.post('/{slug}')
 def open_profile(slug: str, request: Request, response: Response, db=Depends(db_session)):
     if getattr(request.app.state, 'shared_demo', False):
-        raise HTTPException(403, 'Para esta demostración usa la cuenta de visita.')
+        raise HTTPException(403, 'Inicia sesión con tu cuenta o registra un usuario.')
     profile = PROFILES.get(slug)
     if not profile:
         raise HTTPException(404, 'El perfil de práctica no existe.')

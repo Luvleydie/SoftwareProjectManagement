@@ -21,13 +21,25 @@ export default function AuthView({
   healthLoading: boolean;
   onRefreshHealth: () => Promise<void>;
 }) {
-  const [selectedMode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register">(() =>
+    new URLSearchParams(window.location.search).get("registro") === "1" ? "register" : "login",
+  );
   const sharedDemo = health?.mode === "shared-demo";
-  const mode = sharedDemo ? "login" : selectedMode;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [profiles, setProfiles] = useState(startWithProfiles);
+
+  function changeForm(next: "login" | "register") {
+    const url = new URL(window.location.href);
+    if (next === "register") url.searchParams.set("registro", "1");
+    else url.searchParams.delete("registro");
+    window.history.replaceState(window.history.state, "", url);
+    setMode(next);
+    setShowPassword(false);
+    setError("");
+  }
+
   return (
     <main className="auth-page">
       <div className="auth-story">
@@ -40,11 +52,13 @@ export default function AuthView({
           {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
         </h1>
         <p>
-          {sharedDemo ? "Entra con la cuenta de visita. El historial es compartido. Usa datos ficticios para probar los trámites." : mode === "login"
-            ? "Accede a tus trámites, documentos y consultas en México."
-            : "Reúne tus documentos y da seguimiento a tus trámites en México."}
+          {mode === "register"
+            ? "Tu cuenta tendrá su propio espacio para expedientes, documentos y consultas."
+            : sharedDemo ? "Entra con tu cuenta o explora el historial compartido del perfil de visita con datos ficticios."
+            : "Accede a tus trámites, documentos y consultas en México."}
         </p>
         <form
+          key={mode}
           method="post"
           onSubmit={async (e) => {
             e.preventDefault();
@@ -52,13 +66,13 @@ export default function AuthView({
             setBusy(true);
             setError("");
             try {
-              onAuthenticated(
-                await api.authenticate(mode, {
-                  name: String(fields.get("name") ?? ""),
-                  email: String(fields.get("email") ?? ""),
-                  password: String(fields.get("password") ?? ""),
-                }),
-              );
+              const user = await api.authenticate(mode, {
+                name: String(fields.get("name") ?? ""),
+                email: String(fields.get("email") ?? ""),
+                password: String(fields.get("password") ?? ""),
+              });
+              if (mode === "register") changeForm("login");
+              onAuthenticated(user);
             } catch (e) {
               setError((e as Error).message);
             } finally {
@@ -83,7 +97,7 @@ export default function AuthView({
               name="email"
               type="email"
               required
-              autoComplete="username"
+              autoComplete={mode === "login" ? "username" : "email"}
               autoCapitalize="none"
               spellCheck={false}
               maxLength={254}
@@ -122,18 +136,16 @@ export default function AuthView({
                 : "Crear cuenta"}
           </button>
         </form>
-        {!sharedDemo && !healthLoading && <button
+        <button
+          type="button"
           className="text-button auth-switch"
           disabled={busy}
-          onClick={() => {
-            setMode(mode === "login" ? "register" : "login");
-            setError("");
-          }}
+          onClick={() => changeForm(mode === "login" ? "register" : "login")}
         >
           {mode === "login"
-            ? "¿Primera vez? Crea una cuenta"
+            ? "Registrar nuevo usuario"
             : "Ya tengo una cuenta"}
-        </button>}
+        </button>
         {mode === "register" && (
           <p className="auth-notice">Guarda tu contraseña. La recuperación de cuenta aún no está disponible.</p>
         )}

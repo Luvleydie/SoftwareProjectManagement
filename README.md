@@ -80,7 +80,9 @@ En otro equipo instala Python 3.14 y Node.js 24, ejecuta `preparar.ps1`, inicia 
 
 ## Compartir una demostración con historial
 
-La demostración para visitas sirve el frontend compilado y la API en el mismo puerto **8217**. Guarda expedientes ficticios en una base SQLite propia. Las personas que usan la cuenta de visita comparten el historial. Para mostrarla desde GitHub Codespaces, abre el repositorio con su dev container y configura `GEMINI_API_KEY` en el entorno privado del servidor. La preparación de la cuenta y el arranque usan estos archivos:
+La demostración para visitas sirve el frontend compilado y la API en el mismo puerto **8217**. La cuenta de visita comparte expedientes ficticios e historial entre quienes usan ese acceso. Para guardar tus propios datos, pulsa **Registrar nuevo usuario** debajo de **Entrar a mi espacio**. También puedes compartir la dirección de la demo con `/?registro=1` para abrir el formulario de alta.
+
+Para mostrarla desde GitHub Codespaces, abre el repositorio con su dev container y configura `GEMINI_API_KEY` en el entorno privado del servidor. La preparación de la cuenta y el arranque usan estos archivos:
 
 - `backend/scripts/prepare_shared_demo.py` crea la cuenta con expedientes, documentos, versiones y chats de riesgo. En una instalación local conserva el acceso en `tmp/shared-demo/acceso.json`.
 - `backend/scripts/serve_shared_demo.py --origin https://TU-ORIGEN` inicia la API y los archivos de `frontend/dist`. El origen debe coincidir con el enlace HTTPS que se compartirá.

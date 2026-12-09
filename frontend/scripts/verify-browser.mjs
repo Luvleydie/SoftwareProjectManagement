@@ -40,7 +40,7 @@ try {
   if (apiMode) {
     assert.equal(await page.title(), "Better Call Saul", "Verifica que el navegador abrió la instalación del proyecto.");
     await check("Registro y acceso con persistencia", async () => {
-      await page.getByRole("button", { name: "¿Primera vez? Crea una cuenta" }).click();
+      await page.getByRole("button", { name: "Registrar nuevo usuario" }).click();
       await page.getByLabel("Nombre", { exact: true }).fill("Usuario de prueba");
       await page.getByLabel("Correo electrónico").fill(process.env.JURIDIA_E2E_EMAIL);
       await page.getByLabel("Contraseña", { exact: true }).fill(process.env.JURIDIA_E2E_PASSWORD);

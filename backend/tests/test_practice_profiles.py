@@ -10,6 +10,7 @@ from app.main import Base, SessionLocal, UserRow, app, attempts, engine
 from app.practice_profiles import HistorySeed
 from app import practice_routes
 from app.practice_routes import BROWSER_COOKIE, PREFIX
+from test_api import create_case
 
 
 @pytest.fixture(autouse=True)
@@ -27,16 +28,27 @@ def open_as(client, slug):
     return {'x-csrf-token': response.json()['csrf']}
 
 
-def test_shared_demo_requires_the_prepared_login(monkeypatch):
+def test_shared_demo_accepts_registration_and_keeps_accounts_separate(monkeypatch):
     monkeypatch.setattr(app.state, 'shared_demo', True, raising=False)
-    with TestClient(app) as client:
+    with TestClient(app) as client, TestClient(app) as visitor:
         assert client.get('/api/health').json()['mode'] == 'shared-demo'
         assert client.get(PREFIX).json() == []
         assert client.post(f'{PREFIX}/marina').status_code == 403
-        assert client.post('/api/auth/register', json={
-            'email': 'visitante@example.com', 'password': 'ClaveDePrueba1234!', 'name': 'Visitante'
-        }).status_code == 403
         assert client.get('/api/workspace').status_code == 401
+        new_user = {'email': 'visitante@example.com', 'password': 'ClaveDePrueba1234!', 'name': 'Visitante'}
+        signup = client.post('/api/auth/register', json=new_user)
+        assert signup.status_code == 201
+        assert client.get('/api/auth/me').json()['user']['email'] == new_user['email']
+        assert visitor.post('/api/auth/register', json=new_user).status_code == 409
+        other = visitor.post('/api/auth/register', json={**new_user, 'name': 'Otra', 'email': 'otra@example.com'})
+        assert other.status_code == 201
+        headers = {'x-csrf-token': signup.json()['csrf']}
+        case = create_case(client, headers)
+        assert visitor.get('/api/workspace').json()['cases'] == []
+        assert client.post('/api/auth/logout', headers=headers).status_code == 204
+        assert client.get('/api/workspace').status_code == 401
+        assert client.post('/api/auth/login', json={key: new_user[key] for key in ('email', 'password')}).status_code == 200
+        assert client.get('/api/workspace').json()['cases'][0]['id'] == case['id']
 
 
 def test_codespace_translated_origin_is_scoped_to_the_public_demo(monkeypatch):

@@ -345,8 +345,6 @@ def health():
 
 @app.post('/api/auth/register', status_code=201)
 def register(body: Register, response: Response, db: Session = Depends(db_session)):
-    if getattr(app.state, 'shared_demo', False):
-        raise HTTPException(403, 'Para esta demostración usa la cuenta de visita.')
     if not body.name.strip():
         raise HTTPException(422, 'Escribe tu nombre.')
     user = UserRow(id=str(uuid4()), name=body.name.strip(), email=str(body.email).lower(), password_hash=hasher.hash(body.password))
