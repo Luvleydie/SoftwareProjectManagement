@@ -8,7 +8,7 @@ Cada cuenta conserva sus documentos, consultas e historial en MySQL de XAMPP. La
 
 La entrega A7 incluye el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación original de cierre](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
 
-La presentación del piloto explica la IA, la búsqueda con citas, los costos, los planes y el punto de equilibrio. Las notas del expositor conservan las fuentes y los supuestos de cálculo. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_Piloto_A7.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_Piloto_A7.pdf)
+La presentación A7 para exponer tiene 12 diapositivas. Sigue un caso de corrección de CURP, muestra cómo se comprueba una cita y desglosa lo que cuesta desarrollar y operar el piloto. Las diapositivas del presupuesto enlazan a las tarifas y las notas conservan los cálculos. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pdf)
 
 ## Probar los documentos de ejemplo
 
@@ -17,6 +17,8 @@ La presentación del piloto explica la IA, la búsqueda con citas, los costos, l
 3. Selecciona **Revisar documento → Historial de revisiones** para consultar la lectura, sus campos y los avisos. **Historial** muestra también la actividad por expediente. Al volver a abrir la práctica se recuperan los resultados guardados.
 
 El sello verde indica que los datos leídos coinciden. La marca de lápiz roja señala observaciones y el reloj identifica una lectura interrumpida. Si activas «Reducir movimiento» en tu dispositivo, los avisos se muestran fijos.
+
+En **Documentos** puedes crear tu primer expediente y arrastrar una foto para revisar la vista previa antes de autorizar el análisis. En **Archivo de documentos**, elige **Con observaciones** para encontrar las discrepancias o **Por leer** para retomar una lectura pendiente o interrumpida. Los filtros se combinan con el expediente y el nombre del archivo.
 
 El servidor de esta instalación usa Gemini Flash Lite y vectores de 768 dimensiones. En las pruebas del 7 y 8 de diciembre, el chat recuperó el folio correcto y citó el documento. La primera consulta tomó 2.53 s. La segunda tomó 28.57 s en total e incluyó dos reintentos por interrupciones de Gemini. [Resultados de las pruebas con los documentos de ejemplo](Documentation/VERIFICACION-IMPLEMENTACION.md).
 

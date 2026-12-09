@@ -446,6 +446,25 @@ blockquote { background: #fcf5e4; border-left-color: #bd963b; }
 .chat-welcome h2 { font-family: var(--display); letter-spacing: -.01em; }
 .example-entry { border-style: solid; border-left: 4px solid #b48a30; }
 
+.document-register { margin: 26px 0; }
+.document-register > h2 { margin: 0 0 12px; font: 700 30px/1.15 var(--display); }
+.document-register .view-toolbar { flex-wrap: wrap; }
+.document-register .view-toolbar > * { min-width: 0; max-width: 100%; }
+.review-filters {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; min-width: 0; margin: 0 0 12px;
+  padding: 0 0 6px; border: 0; border-bottom: 1px solid #bbaa88;
+}
+.review-filters label { position: relative; cursor: pointer; }
+.review-filters input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.review-filters label > span {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+  border-bottom: 3px solid transparent; padding: 6px 2px; color: #63533f; font-weight: 600;
+}
+.review-filters label > span b { font-size: .8em; font-variant-numeric: tabular-nums; }
+.review-filters input:checked + span { color: #8c2027; border-bottom-color: currentColor; }
+.review-filters input:focus-visible + span { outline: 2px solid #952025; outline-offset: 1px; }
+.review-filters label:hover > span { color: #7d1c24; }
+
 /* Ink hits the page on a match. A pencil marks a discrepancy; neither loops. */
 .photo-receipt {
   display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px;

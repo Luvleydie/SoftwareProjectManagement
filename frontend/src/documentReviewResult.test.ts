@@ -57,4 +57,12 @@ describe("Resultado visible de la revisión", () => {
     expect(render({ ...photo, mime_type: "text/plain" })).not.toContain("review-stamp");
     expect(render(photo)).toContain('data-fresh="false"');
   });
+
+  it("clasifica cada documento por el resultado actual aun si falla una lectura posterior", () => {
+    expect(reviewResult(photo).group).toBe("clear");
+    expect(reviewResult({ ...photo, example: undefined }).group).toBe("attention");
+    expect(reviewResult({ ...photo, scan_error: "Tiempo agotado" }).group).toBe("unread");
+    expect(reviewResult({ ...photo, scan: null }).group).toBe("unread");
+    expect(reviewResult({ ...photo, mime_type: undefined }).group).toBe("text");
+  });
 });

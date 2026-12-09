@@ -4,7 +4,7 @@
 
 [Closure report (PDF)](05_Project_Closure/Project_Closure_Report.pdf) · [Editable report (Word)](05_Project_Closure/Project_Closure_Report.docx) · [Cost projection (Excel)](01_Project_Management/Cost_Projection.xlsx) · [Presentation for Canva import (PowerPoint)](05_Project_Closure/Better_Call_Saul_Presentation.pptx)
 
-The Spanish pilot presentation covers document review, pricing, sources and subscription plans. [Editable presentation with speaker notes](05_Project_Closure/Better_Call_Saul_Piloto_A7.pptx) · [PDF](05_Project_Closure/Better_Call_Saul_Piloto_A7.pdf)
+The 12-slide Spanish presentation follows a document through the pilot and explains implementation, pricing, subscriptions and handover. Cost slides link to their sources and the speaker notes include the assumptions. [Editable presentation](05_Project_Closure/Better_Call_Saul_A7_Exposicion.pptx) · [PDF](05_Project_Closure/Better_Call_Saul_A7_Exposicion.pdf)
 
 | Folder | Contents |
 |---|---|
@@ -20,6 +20,6 @@ The earlier course submissions document the original EventLex/event-contract sco
 
 ## Committee presentation
 
-The deck has ten slides and speaker notes. Import the PowerPoint into Canva to create an editable presentation. David opens, explains scope and team organization, and requests the final decision. Diego presents the architecture, costs and service targets. Emiliano demonstrates the sample results and explains the lessons learned.
+The original English committee deck has ten slides and speaker notes. David opens the presentation and requests the final decision. Diego presents the architecture, costs and service targets. Emiliano demonstrates the sample results and explains the lessons learned. Both the English deck and the Spanish pilot deck can be imported into Canva.
 
 Each student completes and submits their own reflection. The committee enters its decision separately.

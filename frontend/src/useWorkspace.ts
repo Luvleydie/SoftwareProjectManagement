@@ -175,9 +175,11 @@ export function useWorkspace() {
     const exported = API_MODE ? await api.exportWorkspace() : { ...data, draft_versions: Object.values(demoVersions.current).flat().filter((d) => data.drafts.some((current) => current.id === d.id)) };
     downloadText("better-call-saul-mis-datos.json", JSON.stringify({ ...exported, disclaimer: DISCLAIMER }, null, 2), "application/json");
   }
+  function rememberDocument(saved: Document) {
+    setData((p) => ({ ...p, documents: [saved, ...p.documents.filter(d => d.id !== saved.id)] }));
+  }
   async function saveDocument(value: Document) {
-    const saved = API_MODE ? await api.saveDocument(value) : value;
-    setData((p) => ({ ...p, documents: [saved, ...p.documents] }));
+    rememberDocument(API_MODE ? await api.saveDocument(value) : value);
   }
   async function saveDraft(value: Draft) {
     const saved = API_MODE ? await api.saveDraft(value) : value;
@@ -343,6 +345,7 @@ export function useWorkspace() {
     refreshWorkspace,
     exportWorkspace,
     saveDocument,
+    rememberDocument,
     saveDraft,
     getDraftVersions: (draftId: string) => API_MODE ? api.draftVersions(draftId) : Promise.resolve(demoVersions.current[draftId] ?? []),
     generateDraft,

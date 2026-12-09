@@ -23,7 +23,7 @@ export const blankCase = (): Case => ({
   region: "",
   locality: "",
   date: "",
-  matter: "Contratos con proveedores",
+  matter: "Consulta documental",
   context: "",
   status: "En preparación",
 });
@@ -96,18 +96,16 @@ export function demoWorkspace(): Workspace {
   return { cases, documents, consultations: [], drafts: [] };
 }
 
+export const normalizeSearch = (value: string) =>
+  value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 export function prepareAnswer(
   question: string,
   context: Case,
   documents: Document[],
 ): Consultation {
-  const normalize = (value: string) =>
-    value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
   const terms =
-    normalize(question)
+    normalizeSearch(question)
       .match(/[a-z]{4,}/g)
       ?.filter(
         (t) =>
@@ -138,7 +136,7 @@ export function prepareAnswer(
           origin: "private" as const,
         })),
     )
-    .filter((c) => terms.some((t) => normalize(c.passage).includes(t)))
+    .filter((c) => terms.some((t) => normalizeSearch(c.passage).includes(t)))
     .slice(0, 4);
   return {
     id: id(),

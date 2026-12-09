@@ -167,9 +167,42 @@ try {
     await page.setViewportSize({ width: 1440, height: 1080 });
   });
   await check('Guardar perfil con datos del titular', async () => { await saveProfile(); await screenshot('mvp-profile.png'); });
+  await check('Documentos permite abrir el primer expediente y recibir una foto por arrastre', async () => {
+    await go('Documentos');
+    await page.getByRole('button', { name: 'Crear expediente', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Nuevo expediente' });
+    await form.getByLabel('Nombre del expediente').fill('Archivo inicial');
+    await form.getByLabel('Estado o región').fill('Durango');
+    await form.getByLabel('Municipio o localidad').fill('Durango');
+    await form.getByLabel('Fecha de referencia').fill('2026-12-08');
+    assert.equal(await form.getByLabel('Materia', { exact: true }).inputValue(), 'Consulta documental');
+    await form.getByRole('button', { name: 'Guardar expediente' }).click();
+    await form.waitFor({ state: 'hidden' });
+    assert.equal(await page.getByLabel('Expediente para el documento').locator('option:checked').innerText(), 'Archivo inicial');
+    const scans = [];
+    const track = request => { if (request.url().endsWith('/documents/scan')) scans.push(request.url()); };
+    page.on('request', track);
+    await page.locator('.upload-panel').evaluate(async target => {
+      const canvas = document.createElement('canvas');
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const drop = new DataTransfer();
+      drop.items.add(new File([blob], 'foto-arrastrada.png', { type: 'image/png' }));
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: drop }));
+    });
+    const review = page.getByRole('dialog', { name: 'Fotografiar y revisar documento' });
+    await review.getByRole('img', { name: /Vista previa/ }).waitFor();
+    assert.equal(await review.getByLabel('Nombre del documento').inputValue(), 'foto-arrastrada.png');
+    assert.equal(await review.getByRole('button', { name: 'Guardar y analizar foto' }).isEnabled(), false);
+    await review.getByRole('button', { name: 'Cerrar ventana' }).click();
+    page.off('request', track);
+    assert.equal(scans.length, 0);
+  });
   await check('Crear trámite CURP y mostrar requisitos', async () => {
     await go('Trámites');
     await verifySeriesImage('.saul-intro img');
+    await page.locator('.procedure-card').filter({ hasText: 'PROFECO' }).getByRole('button').click();
+    assert.equal(await page.getByLabel('Materia', { exact: true }).inputValue(), 'Derechos del consumidor');
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar ventana' }).click();
     await page.getByRole('button', { name: 'Preparar este trámite', exact: true }).first().click();
     await page.getByLabel('Nombre del expediente', { exact: true }).fill('Corrección CURP · prueba');
     await page.getByLabel('Estado o región', { exact: true }).fill('Durango');
@@ -284,7 +317,7 @@ try {
     await go('Documentos');
     await page.getByLabel('Expediente para el documento', { exact: true }).selectOption({ label: 'Corrección CURP · prueba' });
     const response = page.waitForResponse(r => r.url().includes('/api/pipeline/ingest?') && r.request().method() === 'POST');
-    await page.getByLabel('Seleccionar archivo TXT, PDF o DOCX', { exact: true }).setInputFiles({ name: 'contrato-sintetico.pdf', mimeType: 'application/pdf', buffer: pdf });
+    await page.getByLabel('Seleccionar foto, TXT, PDF o DOCX', { exact: true }).setInputFiles({ name: 'contrato-sintetico.pdf', mimeType: 'application/pdf', buffer: pdf });
     const saved = await response;
     assert.equal(saved.status(), 201, await saved.text());
     importedDocument = (await saved.json()).workspace_document;
@@ -529,6 +562,39 @@ try {
     await screenshot('practice-account-history.png');
   });
 
+  await check('Archivo por resultado, búsqueda sin acentos y destino de carga coherente', async () => {
+    await go('Documentos');
+    const archive = page.getByRole('region', { name: 'Archivo de documentos' });
+    await archive.getByLabel('Filtrar documentos por expediente').selectOption(exampleKit.case_id);
+    assert.equal(await page.getByLabel('Expediente para el documento').inputValue(), exampleKit.case_id);
+    const category = text => archive.locator('.review-filters label').filter({ hasText: text });
+    await category('Con observaciones').click();
+    assert.equal(await archive.locator('.document-row').count(), 2);
+    assert.equal(await archive.getByText('Hay observaciones', { exact: true }).count(), 2);
+    await archive.getByLabel('Buscar documentos…').fill('mísmatch');
+    assert.equal(await archive.locator('.document-row').count(), 1);
+    await archive.getByLabel('Limpiar búsqueda').click();
+    await category('Sin diferencias').click();
+    assert.equal(await archive.locator('.document-row').count(), 1);
+    await archive.getByRole('button', { name: 'Revisar', exact: true }).click();
+    await page.getByRole('dialog').getByText('Coinciden los datos leídos', { exact: true }).waitFor();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar ventana' }).click();
+    await category('Por leer').click();
+    await archive.getByRole('heading', { name: 'Ningún documento coincide' }).waitFor();
+    await archive.getByRole('button', { name: 'Limpiar filtros' }).click();
+    await category('Archivos de texto').click();
+    await archive.getByText('contrato-sintetico.pdf', { exact: true }).waitFor();
+    await category('Todos').click();
+    await archive.getByLabel('Filtrar documentos por expediente').selectOption(exampleKit.case_id);
+    await page.getByLabel('Expediente para el documento').selectOption({ label: 'Archivo inicial' });
+    assert.equal(await archive.getByLabel('Filtrar documentos por expediente').locator('option:checked').innerText(), 'Archivo inicial');
+    await archive.getByLabel('Filtrar documentos por expediente').selectOption(exampleKit.case_id);
+    await category('Con observaciones').click();
+    await archive.screenshot({ path: path.join(out, 'mvp-archivo-observaciones.png') });
+    await page.setViewportSize({ width: 320, height: 780 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'El archivo se desborda en móvil');
+    await page.setViewportSize({ width: 1440, height: 1080 });
+  });
   await check('Adjuntar un archivo al chat y conservarlo en su expediente', async () => {
     await go('Chat');
     await page.getByRole('button', { name: 'Nuevo chat', exact: true }).click();

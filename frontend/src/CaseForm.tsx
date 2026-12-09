@@ -21,7 +21,7 @@ export default function CaseForm({
   return (
     <Modal
       title={onDelete ? "Detalle del expediente" : "Nuevo expediente"}
-      onClose={onClose}
+      onClose={() => { if (!busy) onClose(); }}
       wide
     >
       <form
@@ -108,6 +108,7 @@ export default function CaseForm({
           <label className="field">
             Materia
             <select
+              aria-label="Materia"
               value={value.matter}
               onChange={(e) => field("matter", e.target.value)}
             >
@@ -158,11 +159,12 @@ export default function CaseForm({
               className="text-button danger"
               type="button"
               onClick={onDelete}
+              disabled={busy}
             >
               Eliminar expediente
             </button>
           )}
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
             Cancelar
           </button>
           <button className="button primary" disabled={busy}>

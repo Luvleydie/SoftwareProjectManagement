@@ -4,7 +4,7 @@ import CaseTasksPanel from "./CaseTasksPanel";
 import ExtractionEditor from "./ExtractionEditor";
 import ExampleDocuments from "./ExampleDocuments";
 import DocumentReviewHistory from "./DocumentReviewHistory";
-import DocumentReviewBadge, { PhotoReceipt } from "./DocumentReviewBadge";
+import DocumentReviewBadge, { PhotoReceipt, reviewResult, type ReviewGroup } from "./DocumentReviewBadge";
 import {
   BookOpen,
   CalendarDays,
@@ -37,6 +37,7 @@ import {
   DISCLAIMER,
   downloadText,
   id,
+  normalizeSearch,
 } from "./domain";
 import { ContextChips, Empty, Modal, Notice, SearchField } from "./components";
 import { api, API_MODE } from "./api";
@@ -61,12 +62,11 @@ export function CasesView({
 }) {
   const [filter, setFilter] = useState("Todos");
   const [tasksCase, setTasksCase] = useState<Case | null>(null);
+  const query = normalizeSearch(search);
   const cases = data.cases.filter(
     (c) =>
       (filter === "Todos" || c.status === filter) &&
-      `${c.name} ${c.locality} ${c.matter}`
-        .toLocaleLowerCase()
-        .includes(search.toLocaleLowerCase()),
+      normalizeSearch(`${c.name} ${c.locality} ${c.matter}`).includes(query),
   );
   return (
     <>
@@ -137,15 +137,15 @@ export function CasesView({
       ) : (
         <Empty
           title={
-            search ? "Sin coincidencias" : "Tu primer expediente empieza aquí"
+            data.cases.length ? "Ningún expediente coincide" : "Tu primer expediente empieza aquí"
           }
           description={
-            search
-              ? "Prueba con otro nombre o localidad."
+            data.cases.length
+              ? "Prueba con otro nombre, localidad o estado del expediente."
               : "Crea un expediente para mantener juntos su contexto, documentos y consultas."
           }
           action={
-            <button className="button primary" onClick={onCreate}>
+            data.cases.length ? <button className="button secondary" onClick={() => { setSearch(""); setFilter("Todos"); }}>Limpiar filtros</button> : <button className="button primary" onClick={onCreate}>
               <Plus size={17} /> Crear expediente
             </button>
           }
@@ -156,8 +156,18 @@ export function CasesView({
   );
 }
 
+const documentFilters: { value: ReviewGroup | "all"; label: string }[] = [
+  { value: "all", label: "Todos" },
+  { value: "attention", label: "Con observaciones" },
+  { value: "unread", label: "Por leer" },
+  { value: "clear", label: "Sin diferencias" },
+  { value: "text", label: "Archivos de texto" },
+];
+
 export function DocumentsView({
   data,
+  onCreateCase,
+  onImported,
   onSave,
   onDelete,
   notify,
@@ -167,6 +177,8 @@ export function DocumentsView({
   health,
 }: {
   data: Workspace;
+  onCreateCase: () => void;
+  onImported: (d: PrivateDocument) => void;
   onSave: (d: PrivateDocument) => Promise<void>;
   onDelete: (d: PrivateDocument) => void;
   notify: (s: string) => void;
@@ -180,22 +192,40 @@ export function DocumentsView({
   const [analyzing, setAnalyzing] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [photoUpload, setPhotoUpload] = useState(false);
+  const [photoUpload, setPhotoUpload] = useState<{ file?: File } | null>(null);
   const [recentPhotoId, setRecentPhotoId] = useState("");
   const [examples, setExamples] = useState(false);
-  const [uploadCase, setUploadCase] = useState(
-    caseFilter || data.cases[0]?.id || "",
-  );
+  const [chosenCase, setChosenCase] = useState(caseFilter);
+  const uploadCase = caseFilter || data.cases.find(c => c.id === chosenCase)?.id || data.cases[0]?.id || "";
+  const [reviewFilter, setReviewFilter] = useState<ReviewGroup | "all">("all");
   const input = useRef<HTMLInputElement>(null);
-  const documents = data.documents.filter(
-    (d) =>
-      (!caseFilter || d.case_id === caseFilter) &&
-      d.name.toLowerCase().includes(search.toLowerCase()),
-  );
+  const query = normalizeSearch(search);
+  const matches = data.documents
+    .filter(d => (!caseFilter || d.case_id === caseFilter) && normalizeSearch(d.name).includes(query))
+    .map(doc => ({ doc, group: reviewResult(doc).group }));
+  const documents = matches.filter(({ group }) => reviewFilter === "all" || group === reviewFilter);
+  function chooseUploadCase(caseId: string) {
+    setRecentPhotoId("");
+    setChosenCase(caseId);
+    if (caseFilter) setCaseFilter(caseId);
+  }
+  function clearFilters() {
+    setSearch("");
+    setReviewFilter("all");
+    setCaseFilter("");
+  }
+  function showNewText(name: string) {
+    if (!normalizeSearch(name).includes(query)) setSearch("");
+    if (reviewFilter !== "text") setReviewFilter("all");
+  }
   async function upload(file?: File) {
     if (!file || busy) return;
     if (!uploadCase) {
       notify("Selecciona un expediente para el documento.");
+      return;
+    }
+    if (file.type.startsWith("image/") && API_MODE) {
+      setPhotoUpload({ file });
       return;
     }
     const extension = file.name.toLowerCase().split(".").pop();
@@ -216,7 +246,8 @@ export function DocumentsView({
     try {
       if (extension !== "txt") {
         const imported = await api.ingestDocument(uploadCase, file);
-        await onRefresh();
+        onImported(imported.workspace_document);
+        showNewText(imported.workspace_document.name);
         setOpened(imported.workspace_document);
         setAnalyzing(false);
         notify("Documento importado. Revisa el texto extraído antes de consultarlo con IA.");
@@ -235,6 +266,7 @@ export function DocumentsView({
         text,
         created_at: new Date().toISOString(),
       });
+      showNewText(file.name);
       notify("Documento incorporado al expediente.");
     } catch (e) {
       notify(
@@ -244,17 +276,25 @@ export function DocumentsView({
       );
     } finally {
       setBusy(false);
-      if (input.current) input.current.value = "";
     }
   }
   return (
     <>
-      <div
+      {data.cases.length === 0 ? <Empty
+        title="Abre tu primer expediente"
+        description="Guarda allí las fotos y archivos de tu trámite."
+        action={<button className="button primary" onClick={onCreateCase}><Plus size={17} /> Crear expediente</button>}
+      /> : <div
         className="upload-panel"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          if (!busy) void upload(e.dataTransfer.files[0]);
+          if (busy) return;
+          if (e.dataTransfer.files.length > 1) {
+            notify("Elige un archivo a la vez para confirmar en qué expediente se guarda.");
+            return;
+          }
+          void upload(e.dataTransfer.files[0]);
         }}
       >
         <span className="upload-icon">
@@ -262,20 +302,19 @@ export function DocumentsView({
         </span>
         <div>
           <h2>Añadir al expediente</h2>
-          <p>Fotografía un documento para comparar sus datos, o sube un archivo con texto.</p>
+          <p>{API_MODE ? "Arrastra una foto o un archivo aquí, o selecciónalo desde tu equipo." : "Arrastra un archivo TXT o selecciónalo desde tu equipo."}</p>
           <span className="muted small">
-            Fotos JPG, PNG y WebP · TXT UTF-8 hasta 1 MB · PDF y DOCX hasta 6 MB
+            {API_MODE ? "Fotos JPG, PNG y WebP · TXT UTF-8 hasta 1 MB · PDF y DOCX hasta 6 MB" : "TXT UTF-8 hasta 1 MB"}
           </span>
-          <p className="small muted">¿El PDF es un escaneo? Fotografía sus páginas para leerlas con IA.</p>
+          {API_MODE && <p className="small muted">¿El PDF es un escaneo? Fotografía sus páginas para leerlas con IA.</p>}
         </div>
         <div className="upload-controls">
           <select
             aria-label="Expediente para el documento"
             value={uploadCase}
             disabled={busy}
-            onChange={(e) => { setRecentPhotoId(""); setUploadCase(e.target.value); }}
+            onChange={(e) => chooseUploadCase(e.target.value)}
           >
-            <option value="">Selecciona expediente</option>
             {data.cases.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -290,90 +329,112 @@ export function DocumentsView({
             <Plus size={16} />
             {busy ? "Importando…" : "Subir documento"}
           </button>
-          <button className="button primary" disabled={busy || !API_MODE || !uploadCase} onClick={() => setPhotoUpload(true)}><Camera size={17} /> Fotografiar documento</button>
+          {API_MODE && <button className="button secondary" disabled={busy || !uploadCase} onClick={() => setPhotoUpload({})}><Camera size={17} /> Fotografiar documento</button>}
         </div>
         <input
           ref={input}
           type="file"
-          accept={API_MODE ? ".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" : ".txt,text/plain"}
+          accept={API_MODE ? ".txt,.pdf,.docx,text/plain,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/jpeg,image/png,image/webp" : ".txt,text/plain"}
           className="visually-hidden"
-          aria-label="Seleccionar archivo TXT, PDF o DOCX"
-          onChange={(e) => void upload(e.target.files?.[0])}
+          aria-label={API_MODE ? "Seleccionar foto, TXT, PDF o DOCX" : "Seleccionar archivo TXT"}
+          onChange={e => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            void upload(file);
+          }}
         />
-      </div>
+      </div>}
       <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId && doc.case_id === uploadCase) ?? null} onOpen={setOpened} />
       {API_MODE && <div className="example-entry"><span>Documentos de práctica</span><button className="button secondary" disabled={busy} onClick={() => setExamples(true)}>Probar con ejemplos</button></div>}
-      <VectorIndexPanel caseId={uploadCase} documents={data.documents} disabled={busy} onBusyChange={setBusy} />
-      <div className="view-toolbar">
-        <SearchField
-          value={search}
-          onChange={setSearch}
-          placeholder="Buscar documentos…"
-        />
-        <select
-          aria-label="Filtrar documentos por expediente"
-          value={caseFilter}
-          onChange={(e) => setCaseFilter(e.target.value)}
-        >
-          <option value="">Todos los expedientes</option>
-          {data.cases.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      {documents.length ? (
-        <div className="document-list">
-          {documents.map((d) => (
-            <div className="document-row" key={d.id}>
-              <span className="document-icon">
-                <FileText size={23} />
-              </span>
-              <button
-                className="document-title"
-                onClick={() => {
-                  setOpened(d);
-                  setAnalyzing(false);
-                }}
-              >
-                <strong>{d.name}</strong>
-                <span>
-                  {data.cases.find((c) => c.id === d.case_id)?.name} ·{" "}
-                  {Math.max(1, Math.ceil(d.size / 1024))} KB
-                </span>
-              </button>
-              <DocumentReviewBadge document={d} />
-              <button
-                className="button secondary"
-                onClick={() => {
-                  setOpened(d);
-                  setAnalyzing(true);
-                }}
-              >
-                Revisar
-              </button>
-              <button
-                className="icon-button danger"
-                aria-label={`Eliminar ${d.name}`}
-                onClick={() => onDelete(d)}
-              >
-                <Trash2 size={17} />
-              </button>
-            </div>
-          ))}
+      {data.cases.length > 0 && <section className="document-register" aria-labelledby="document-register-title">
+        <h2 id="document-register-title">Archivo de documentos</h2>
+        <div className="view-toolbar">
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder="Buscar documentos…"
+          />
+          <select
+            aria-label="Filtrar documentos por expediente"
+            disabled={busy}
+            value={caseFilter}
+            onChange={(e) => {
+              const caseId = e.target.value;
+              if (caseId) setChosenCase(caseId);
+              setRecentPhotoId("");
+              setCaseFilter(caseId);
+            }}
+          >
+            <option value="">Todos los expedientes</option>
+            {data.cases.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
         </div>
-      ) : (
-        <Empty
-          title="Tus documentos aparecerán aquí"
-          description="Selecciona un expediente y agrega una foto, TXT, PDF o DOCX. Puedes comenzar desde Trámites para ver los requisitos."
-        />
-      )}
-      <Notice>
+        {data.documents.length > 0 && <fieldset className="review-filters">
+          <legend className="visually-hidden">Filtrar por resultado de revisión</legend>
+          {documentFilters.map(({ value, label }) => <label key={value}>
+            <input type="radio" name="document-review-filter" value={value} checked={reviewFilter === value} onChange={() => setReviewFilter(value)} />
+            <span>{label} <b>{value === "all" ? matches.length : matches.filter(item => item.group === value).length}</b></span>
+          </label>)}
+        </fieldset>}
+        <span role="status" className="visually-hidden">{documents.length} {documents.length === 1 ? "documento visible" : "documentos visibles"}</span>
+        {documents.length ? (
+          <div className="document-list">
+            {documents.map(({ doc: d }) => (
+              <div className="document-row" key={d.id}>
+                <span className="document-icon">
+                  <FileText size={23} />
+                </span>
+                <button
+                  className="document-title"
+                  onClick={() => {
+                    setOpened(d);
+                    setAnalyzing(false);
+                  }}
+                >
+                  <strong>{d.name}</strong>
+                  <span>
+                    {data.cases.find((c) => c.id === d.case_id)?.name} ·{" "}
+                    {Math.max(1, Math.ceil(d.size / 1024))} KB
+                  </span>
+                </button>
+                <DocumentReviewBadge document={d} />
+                <button
+                  className="button secondary"
+                  onClick={() => {
+                    setOpened(d);
+                    setAnalyzing(true);
+                  }}
+                >
+                  Revisar
+                </button>
+                <button
+                  className="icon-button danger"
+                  aria-label={`Eliminar ${d.name}`}
+                  onClick={() => onDelete(d)}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty
+            title={data.documents.length ? "Ningún documento coincide" : "Tu expediente está listo para recibir documentos"}
+            description={data.documents.length ? "Cambia el nombre, el expediente o el resultado de revisión." : "Añade la primera foto o archivo desde arriba."}
+            action={data.documents.length > 0 && <button className="button secondary" onClick={clearFilters}>Limpiar filtros</button>}
+          />
+        )}
+      </section>}
+      {uploadCase && <VectorIndexPanel caseId={uploadCase} documents={data.documents} disabled={busy} onBusyChange={setBusy} />}
+      {data.cases.length > 0 && <Notice>
         Las fotos se comparan con Mi perfil y otros documentos del expediente. Los avisos necesitan revisión: no acreditan autenticidad ni validez legal.
-      </Notice>
-      {photoUpload && <PhotoUpload cases={data.cases} initialCase={uploadCase} onClose={() => setPhotoUpload(false)} onSaved={async value => { await onRefresh(); setUploadCase(value.case_id); setRecentPhotoId(value.id); }} health={health} />}
-      {examples && <ExampleDocuments health={health} onClose={() => setExamples(false)} onChanged={async caseId => { await onRefresh(); setUploadCase(caseId); setCaseFilter(caseId); }} />}
+      </Notice>}
+      {photoUpload && <PhotoUpload cases={data.cases} initialCase={uploadCase} initialFile={photoUpload.file} onClose={() => setPhotoUpload(null)} onSaved={async value => { await onRefresh(); chooseUploadCase(value.case_id); setRecentPhotoId(value.id); }} health={health} />}
+      {examples && <ExampleDocuments health={health} onClose={() => setExamples(false)} onChanged={async caseId => { await onRefresh(); setChosenCase(caseId); setCaseFilter(caseId); setSearch(""); setReviewFilter("all"); }} />}
       {opened && isPhotoDocument(opened) && <DocumentReviewDialog document={opened} onClose={() => setOpened(null)} onSaved={async value => { setOpened(value); await onRefresh(); }} health={health} />}
       {opened && !isPhotoDocument(opened) && (
         <Modal title={opened.name} onClose={() => { if (!correcting) setOpened(null); }} wide>

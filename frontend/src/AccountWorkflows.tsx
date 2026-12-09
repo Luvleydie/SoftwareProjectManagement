@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, FileCheck2, FileWarning, Upload, LoaderCircle, ExternalLink, RefreshCw, Check, Clock3 } from "lucide-react";
 import { api, API_MODE } from "./api";
 import type { Case, Checklist, Document as PrivateDocument, HistoryEntry, OfficialSource, Procedure, Profile, ServiceHealth, Workspace } from "./types";
@@ -37,8 +37,8 @@ async function preparePhoto(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(source); }
 }
 
-export function PhotoUpload({ cases, initialCase = "", initialKind = "identification", onClose, onSaved, health }: {
-  cases: Case[]; initialCase?: string; initialKind?: string; onClose: () => void; onSaved: (document: PrivateDocument) => Promise<void>; health: ServiceHealth | null;
+export function PhotoUpload({ cases, initialCase = "", initialKind = "identification", initialFile, onClose, onSaved, health }: {
+  cases: Case[]; initialCase?: string; initialKind?: string; initialFile?: File; onClose: () => void; onSaved: (document: PrivateDocument) => Promise<void>; health: ServiceHealth | null;
 }) {
   const [caseId, setCaseId] = useState(initialCase || cases[0]?.id || "");
   const [kind, setKind] = useState(initialKind);
@@ -52,13 +52,21 @@ export function PhotoUpload({ cases, initialCase = "", initialKind = "identifica
   const provider = health?.ai.provider;
   const providerReady = isKnownAI(provider);
   useEffect(() => { setConsent(false); }, [provider]);
-  async function selectPhoto(file?: File) {
+  const selection = useRef(0);
+  const selectPhoto = useCallback(async (file?: File) => {
     if (!file) return;
+    const current = ++selection.current;
     setPreparing(true); setPhoto(""); setConsent(false); setError("");
-    try { setPhoto(await preparePhoto(file)); setName(file.name.slice(0, 240)); }
-    catch (e) { setError((e as Error).message); }
-    finally { setPreparing(false); }
-  }
+    try {
+      const image = await preparePhoto(file);
+      if (current === selection.current) { setPhoto(image); setName(file.name.slice(0, 240)); }
+    } catch (e) { if (current === selection.current) setError((e as Error).message); }
+    finally { if (current === selection.current) setPreparing(false); }
+  }, []);
+  useEffect(() => {
+    if (initialFile) void selectPhoto(initialFile);
+    return () => { selection.current++; };
+  }, [initialFile, selectPhoto]);
   async function showSaved(value: PrivateDocument) {
     try { await onSaved(value); onClose(); }
     catch {
@@ -195,7 +203,7 @@ export function ProceduresView({ data, onSaveCase, onRefresh, notify, onProfile,
     {!API_MODE && <Notice>Esta demostración no guarda fotos ni tramita solicitudes. Abre la aplicación con cuentas para usar estos flujos.</Notice>}
     {loading && <p role="status">Cargando trámites…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
-    <div className="procedure-grid">{catalog.map(procedure => <article className="procedure-card" key={procedure.id}><FileCheck2 size={24} /><h3>{procedure.title}</h3><p>{procedure.description}</p><span className="small muted">{procedure.authority}</span><button className="button primary" disabled={!API_MODE} onClick={() => setCreating({ ...blankCase(), name: procedure.title, matter: "Trámites e identidad", procedure_id: procedure.id, date: new Date().toLocaleDateString("en-CA"), context: "" })}>Preparar este trámite</button></article>)}</div>
+    <div className="procedure-grid">{catalog.map(procedure => <article className="procedure-card" key={procedure.id}><FileCheck2 size={24} /><h3>{procedure.title}</h3><p>{procedure.description}</p><span className="small muted">{procedure.authority}</span><button className="button primary" disabled={!API_MODE} onClick={() => setCreating({ ...blankCase(), name: procedure.title, matter: procedure.matter, procedure_id: procedure.id, date: new Date().toLocaleDateString("en-CA") })}>Preparar este trámite</button></article>)}</div>
     <section className="checklist-panel">
       <div className="section-heading"><h2>Mis trámites</h2><label className="field">Expediente<select value={selected} onChange={e => { setRecentPhotoId(""); setSelected(e.target.value); }}><option value="">Selecciona un trámite</option>{data.cases.filter(c => c.procedure_id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
       <PhotoReceipt document={data.documents.find(doc => doc.id === recentPhotoId) ?? null} onOpen={setOpened} />

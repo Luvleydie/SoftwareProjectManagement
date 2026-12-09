@@ -70,7 +70,7 @@ try {
       .getByLabel("Expediente para el documento")
       .selectOption({ label: "Evento QA" });
     await page
-      .getByLabel("Seleccionar archivo TXT, PDF o DOCX", { exact: true })
+      .getByLabel(apiMode ? "Seleccionar foto, TXT, PDF o DOCX" : "Seleccionar archivo TXT", { exact: true })
       .setInputFiles({
         name: "prueba.txt",
         mimeType: "text/plain",

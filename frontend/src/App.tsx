@@ -162,6 +162,8 @@ export default function App() {
           {view === "documentos" && (
             <DocumentsView
               data={data}
+              onCreateCase={w.createCase}
+              onImported={w.rememberDocument}
               onSave={w.saveDocument}
               onDelete={w.deleteDocument}
               notify={w.notify}

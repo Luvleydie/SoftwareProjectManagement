@@ -117,6 +117,7 @@ export interface OfficialSource {
 export interface Procedure {
   id: string;
   title: string;
+  matter: string;
   description: string;
   authority: string;
   scope: string;

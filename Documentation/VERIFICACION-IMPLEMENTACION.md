@@ -1,5 +1,13 @@
 # Verificación de la integración
 
+## Archivo de documentos, 8 de diciembre de 2026
+
+Una cuenta nueva abrió su primer expediente desde Documentos. Al arrastrar una foto, el navegador mostró la vista previa y esperó el consentimiento. Se comprobó con los ejemplos que el filtro de observaciones devuelve el cambio de titular y la identificación vencida, que la búsqueda admite nombres sin acentos y que el selector de carga respeta el expediente que se está consultando. El archivo también se probó a 320 píxeles de ancho.
+
+Con una cuenta temporal en MySQL, Gemini 3.5 Flash-Lite leyó el ejemplo coincidente en 3.06 s, detectó las diferencias de nombre y CURP en 2.51 s y el vencimiento en 2.05 s. Las tres lecturas dejaron historial. El chat recuperó el folio `MX-7281` con una cita privada y vectores de 768 dimensiones en 3.38 s al primer intento. La cuenta temporal se eliminó al terminar.
+
+Pasaron 132 pruebas del backend y 21 de la interfaz. El navegador completó 21 recorridos con un proveedor de prueba y 11 contra la instalación con MySQL. También se compiló la interfaz para producción.
+
 ## Sellos de revisión y navegación móvil, 8 de diciembre de 2026
 
 En una cuenta temporal con MySQL y Gemini 3.5 Flash-Lite se compararon los tres ejemplos. El coincidente conservó una nota sobre la imagen ficticia (2.55 s), el segundo señaló el nombre y la CURP distintos (2.35 s) y el tercero señaló el vencimiento (7.97 s). Cada lectura dejó una revisión. El chat recuperó el folio sintético con una cita privada en 7.74 s y se eliminó la cuenta al terminar.

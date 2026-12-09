@@ -41,6 +41,7 @@ LEGAL_SOURCES = [
 PROCEDURES = [
     {
         'id': 'curp-correccion', 'title': 'Revisar y preparar una corrección de CURP',
+        'matter': 'Trámites e identidad',
         'description': 'Compara tus datos antes de acudir al módulo. Puedes consultar tu CURP en el portal oficial.',
         'authority': 'SEGOB · Registro Nacional de Población',
         'scope': 'México. Guía básica para personas adultas mexicanas por nacimiento que acuden personalmente. Naturalización, extranjería, representación y menores requieren revisar su modalidad con la autoridad.',
@@ -62,6 +63,7 @@ PROCEDURES = [
     },
     {
         'id': 'acta-nacimiento', 'title': 'Preparar una copia de acta de nacimiento',
+        'matter': 'Trámites e identidad',
         'description': 'Organiza los datos para buscar una copia digital en el portal oficial del Registro Civil.',
         'authority': 'Registro Civil · Plataforma Nacional del Registro Civil',
         'scope': 'México. Copia de un nacimiento ya registrado. No cubre registro por primera vez, rectificación judicial ni actas que no aparecen en el sistema.',
@@ -79,6 +81,7 @@ PROCEDURES = [
     },
     {
         'id': 'queja-profeco', 'title': 'Preparar una queja ante PROFECO',
+        'matter': 'Derechos del consumidor',
         'description': 'Reúne la información de tu compra y organiza los hechos para presentar una reclamación.',
         'authority': 'Procuraduría Federal del Consumidor',
         'scope': 'México. Preparación de una queja individual de consumo por la propia persona afectada. La competencia, representación y procedencia las determina PROFECO.',

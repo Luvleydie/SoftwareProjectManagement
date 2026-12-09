@@ -2,19 +2,23 @@ import { useEffect, useRef } from "react";
 import { Check, Clock3, PencilLine } from "lucide-react";
 import type { Document, DocumentReviewEntry } from "./types";
 
-export function reviewResult(document: Document, revision?: DocumentReviewEntry) {
+export type ReviewGroup = "attention" | "unread" | "clear" | "text";
+
+export function reviewResult(document: Document, revision?: DocumentReviewEntry): {
+  label: string; tone: "warning" | "pending" | "clear"; group: ReviewGroup;
+} {
   if (revision ? revision.scan_error : document.scan_error) {
-    return { label: "Lectura no completada", tone: "warning" };
+    return { label: "Lectura no completada", tone: "warning", group: "unread" };
   }
   if (!document.mime_type?.startsWith("image/")) {
-    return { label: revision ? "Texto actualizado" : "Texto disponible", tone: "pending" };
+    return { label: revision ? "Texto actualizado" : "Texto disponible", tone: "pending", group: "text" };
   }
 
   const review = revision ? revision.review : document.review;
   const fields = revision ? revision.fields : document.scan;
   const readable = revision ? revision.readable : document.scan?.readable;
   if (!fields || !review || review.issues.some(issue => issue.code === "PENDING_SCAN")) {
-    return { label: "Sin analizar", tone: "pending" };
+    return { label: "Sin analizar", tone: "pending", group: "unread" };
   }
   const warnings = review.issues.filter(issue => issue.severity === "warning");
   if (document.example) {
@@ -22,17 +26,17 @@ export function reviewResult(document: Document, revision?: DocumentReviewEntry)
     // field comparison separately while all original warnings remain visible.
     const complete = fields.full_name && fields.curp && fields.birth_date && fields.expiry_date;
     if (complete && readable === true && warnings.every(issue => issue.code.startsWith("SCAN_WARNING_"))) {
-      return { label: warnings.length ? "Coinciden los datos leídos" : "Sin diferencias detectadas", tone: "clear" };
+      return { label: warnings.length ? "Coinciden los datos leídos" : "Sin diferencias detectadas", tone: "clear", group: "clear" };
     }
   } else if (readable === true && review.status === "observed" && warnings.length === 0) {
-    return { label: "Sin diferencias detectadas", tone: "clear" };
+    return { label: "Sin diferencias detectadas", tone: "clear", group: "clear" };
   }
-  return { label: "Hay observaciones", tone: "warning" };
+  return { label: "Hay observaciones", tone: "warning", group: "attention" };
 }
 
 export default function DocumentReviewBadge({ document, revision }: { document: Document; revision?: DocumentReviewEntry }) {
   const result = reviewResult(document, revision);
-  return <span className={`review-badge ${result.tone}`}>{result.label}</span>;
+  return <span className={`review-badge ${result.group === "unread" ? "pending" : result.tone}`}>{result.label}</span>;
 }
 
 /** A new review changes the sequence; opening a saved result keeps the mark still. */
