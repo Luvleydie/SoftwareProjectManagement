@@ -327,11 +327,14 @@ def start_session(db: Session, user: UserRow, response: Response):
 def health():
     database = database_status()
     ai = ai_status()
-    return {'status': 'ok' if database['connected'] and ai['available'] else 'degraded', 'version': app.version, 'mode': 'local', 'database': database, 'ai': ai, 'generation_enabled': ai['available'], 'legal_corpus_ready': True, 'legal_scope': 'Catálogo inicial de México: resúmenes orientativos y fuentes oficiales, sin corpus completo.'}
+    mode = 'shared-demo' if getattr(app.state, 'shared_demo', False) else 'local'
+    return {'status': 'ok' if database['connected'] and ai['available'] else 'degraded', 'version': app.version, 'mode': mode, 'database': database, 'ai': ai, 'generation_enabled': ai['available'], 'legal_corpus_ready': True, 'legal_scope': 'Catálogo inicial de México: resúmenes orientativos y fuentes oficiales, sin corpus completo.'}
 
 
 @app.post('/api/auth/register', status_code=201)
 def register(body: Register, response: Response, db: Session = Depends(db_session)):
+    if getattr(app.state, 'shared_demo', False):
+        raise HTTPException(403, 'Para esta demostración usa la cuenta de visita.')
     if not body.name.strip():
         raise HTTPException(422, 'Escribe tu nombre.')
     user = UserRow(id=str(uuid4()), name=body.name.strip(), email=str(body.email).lower(), password_hash=hasher.hash(body.password))

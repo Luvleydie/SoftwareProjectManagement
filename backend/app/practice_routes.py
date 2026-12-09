@@ -28,6 +28,8 @@ def browser_key(request, response):
 
 @router.get('')
 def list_profiles(request: Request, response: Response):
+    if getattr(request.app.state, 'shared_demo', False):
+        return []
     browser_key(request, response)
     return [{'id': slug, 'name': profile.name, 'description': profile.description}
             for slug, profile in PROFILES.items()]
@@ -35,6 +37,8 @@ def list_profiles(request: Request, response: Response):
 
 @router.post('/{slug}')
 def open_profile(slug: str, request: Request, response: Response, db=Depends(db_session)):
+    if getattr(request.app.state, 'shared_demo', False):
+        raise HTTPException(403, 'Para esta demostración usa la cuenta de visita.')
     profile = PROFILES.get(slug)
     if not profile:
         raise HTTPException(404, 'El perfil de práctica no existe.')

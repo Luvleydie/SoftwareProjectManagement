@@ -78,6 +78,14 @@ XAMPP usa **3306 para MySQL** y **80/443 para Apache**. La web y la API prefiere
 
 En otro equipo instala Python 3.14 y Node.js 24, ejecuta `preparar.ps1`, inicia MySQL de XAMPP y ejecuta `backend/.venv/Scripts/python.exe backend/scripts/init_mysql.py`. La base usa un usuario dedicado y contraseña privada. Para archivos, `max_allowed_packet=16M` debe estar en `[mysqld]` de XAMPP; aquí ya está configurado. `preparar.ps1` conserva cualquier `.env` existente.
 
+## Compartir una demostración con historial
+
+La demostración para visitas sirve el frontend compilado y la API en el mismo puerto **8217**. Guarda expedientes ficticios en una base SQLite propia. Las personas que usan la cuenta de visita comparten el historial. Para mostrarla desde GitHub Codespaces, abre el repositorio con su dev container y configura `GEMINI_API_KEY` en el entorno privado del servidor. La preparación de la cuenta y el arranque usan estos archivos:
+
+- `backend/scripts/prepare_shared_demo.py` crea la cuenta con expedientes, documentos, versiones y chats de riesgo. En una instalación local conserva el acceso en `tmp/shared-demo/acceso.json`.
+- `backend/scripts/serve_shared_demo.py --origin https://TU-ORIGEN` inicia la API y los archivos de `frontend/dist`. El origen debe coincidir con el enlace HTTPS que se compartirá.
+- En Codespaces, `bash .devcontainer/start-demo.sh` inicia o retoma la demostración con su origen público. En la pestaña **Puertos**, selecciona **8217 → Visibilidad → Público** y copia la dirección HTTPS. Cuando el Codespace se suspende, el propietario puede reanudarlo para activar de nuevo el enlace.
+
 ## Funciones
 
 - Registro, sesión con cookies HttpOnly y protección CSRF; expedientes, archivos y consultas privados por cuenta.

@@ -21,7 +21,9 @@ export default function AuthView({
   healthLoading: boolean;
   onRefreshHealth: () => Promise<void>;
 }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [selectedMode, setMode] = useState<"login" | "register">("login");
+  const sharedDemo = health?.mode === "shared-demo";
+  const mode = sharedDemo ? "login" : selectedMode;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -33,12 +35,12 @@ export default function AuthView({
         <a className="brand" href="/"><SaulBrand large /></a>
       </div>
       <div className="auth-form">
-        {profiles ? <PracticeProfiles onOpen={onAuthenticated} onBack={() => setProfiles(false)} /> : <>
+        {profiles && !sharedDemo ? <PracticeProfiles onOpen={onAuthenticated} onBack={() => setProfiles(false)} /> : <>
         <h1>
           {mode === "login" ? "Iniciar sesión" : "Crear cuenta"}
         </h1>
         <p>
-          {mode === "login"
+          {sharedDemo ? "Entra con la cuenta de visita. El historial es compartido. Usa datos ficticios para probar los trámites." : mode === "login"
             ? "Accede a tus trámites, documentos y consultas en México."
             : "Reúne tus documentos y da seguimiento a tus trámites en México."}
         </p>
@@ -120,7 +122,7 @@ export default function AuthView({
                 : "Crear cuenta"}
           </button>
         </form>
-        <button
+        {!sharedDemo && !healthLoading && <button
           className="text-button auth-switch"
           disabled={busy}
           onClick={() => {
@@ -131,11 +133,11 @@ export default function AuthView({
           {mode === "login"
             ? "¿Primera vez? Crea una cuenta"
             : "Ya tengo una cuenta"}
-        </button>
+        </button>}
         {mode === "register" && (
           <p className="auth-notice">Guarda tu contraseña. La recuperación de cuenta aún no está disponible.</p>
         )}
-        {mode === "login" && <div className="practice-access"><button type="button" className="button secondary" disabled={busy}
+        {mode === "login" && !sharedDemo && !healthLoading && <div className="practice-access"><button type="button" className="button secondary" disabled={busy}
           onClick={() => { setError(""); setProfiles(true); }}><FolderOpen size={17} /> Explorar perfiles de práctica</button></div>}
         </>}
         {(healthError || (health && !health.database.connected)) && <ServiceStatus health={health} error={healthError} loading={healthLoading} onRefresh={onRefreshHealth} />}

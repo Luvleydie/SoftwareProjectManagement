@@ -197,6 +197,7 @@ export interface VectorIndexStatus {
   detail?: string;
 }
 export interface ServiceHealth {
+  mode?: "local" | "shared-demo";
   status: "ok" | "degraded";
   version: string;
   database: { connected: boolean; engine: string; port: number | null };

@@ -1,0 +1,13 @@
+{
+  "name": "Better Call Saul",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24" }
+  },
+  "forwardPorts": [8217],
+  "portsAttributes": {
+    "8217": { "label": "Better Call Saul", "onAutoForward": "notify", "protocol": "http" }
+  },
+  "postCreateCommand": "bash .devcontainer/install.sh",
+  "postStartCommand": "bash .devcontainer/start-demo.sh"
+}

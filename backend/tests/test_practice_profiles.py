@@ -27,6 +27,18 @@ def open_as(client, slug):
     return {'x-csrf-token': response.json()['csrf']}
 
 
+def test_shared_demo_requires_the_prepared_login(monkeypatch):
+    monkeypatch.setattr(app.state, 'shared_demo', True, raising=False)
+    with TestClient(app) as client:
+        assert client.get('/api/health').json()['mode'] == 'shared-demo'
+        assert client.get(PREFIX).json() == []
+        assert client.post(f'{PREFIX}/marina').status_code == 403
+        assert client.post('/api/auth/register', json={
+            'email': 'visitante@example.com', 'password': 'ClaveDePrueba1234!', 'name': 'Visitante'
+        }).status_code == 403
+        assert client.get('/api/workspace').status_code == 401
+
+
 def test_all_profiles_contain_editable_records_downloadable_sources_and_history():
     with TestClient(app) as client:
         catalog = client.get(PREFIX)
