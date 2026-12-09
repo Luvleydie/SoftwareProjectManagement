@@ -87,7 +87,13 @@
     if(path === "/workspace/history-examples" && method==="POST") return new Response(null,{status:204});
     if(method !== "GET") return readOnly();
     if(path === "/history") return json(localHistory(current.routes[path],url.searchParams));
-    if(current.blobs[path]) return new Response(fileBlob(current.blobs[path]));
+    const key = path.endsWith("/preview") ? path + "?page=" + (url.searchParams.get("page") || "1") : path;
+    const file = current.blobs[key];
+    if (file) {
+      const headers = { "Cache-Control": "no-store" };
+      if (file.pages) headers["X-Page-Count"] = String(file.pages);
+      return new Response(fileBlob(file), { headers });
+    }
     if(Object.hasOwn(current.routes,path)) return json(current.routes[path]);
     return json({detail:"El recurso no forma parte de esta visita."},404);
   };
@@ -105,6 +111,10 @@
   }
   document.addEventListener("DOMContentLoaded",()=>{
     const registration = document.getElementById("registro-externo");
+    if (new URL(location.href).searchParams.get("registro") === "1") {
+      location.replace(registration.content.querySelector("a").href);
+      return;
+    }
     function showRegistration(node) {
       if (node.nodeType !== 1) return;
       const form = node.matches(".auth-form form") ? node : node.querySelector(".auth-form form");
