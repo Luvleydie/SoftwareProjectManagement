@@ -8,7 +8,7 @@ Cada cuenta conserva sus documentos, consultas e historial en MySQL de XAMPP. La
 
 La entrega A7 incluye el informe de cierre y el presupuesto. [Entrega académica](Software_Project/README.md) · [Presentación original de cierre](Software_Project/05_Project_Closure/Better_Call_Saul_Presentation.pptx) · [Créditos de las imágenes de la serie](frontend/public/series/SOURCES.md).
 
-La presentación A7 para exponer tiene 12 diapositivas. Sigue un caso de corrección de CURP, muestra cómo se comprueba una cita y desglosa lo que cuesta desarrollar y operar el piloto. Las diapositivas del presupuesto enlazan a las tarifas y las notas conservan los cálculos. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pdf)
+La presentación A7 para exponer tiene 11 diapositivas. Sigue un caso de corrección de CURP, muestra cómo se comprueba una cita y desglosa lo que cuesta desarrollar y operar el piloto. Las diapositivas del presupuesto enlazan a las tarifas y las notas conservan los cálculos. [PowerPoint editable](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pptx) · [Ver en PDF](Software_Project/05_Project_Closure/Better_Call_Saul_A7_Exposicion.pdf)
 
 ## Probar los documentos de ejemplo
 
