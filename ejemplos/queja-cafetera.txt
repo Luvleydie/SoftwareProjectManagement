@@ -1,0 +1,13 @@
+DOCUMENTO DE PRÁCTICA · DATOS FICTICIOS · SIN VALIDEZ OFICIAL
+Ejemplo de captura del formato de recepción de queja FF-PROFECO-2025-002.
+
+Persona consumidora: Ana López García
+Domicilio: Calle de Práctica 23, Durango, Durango
+Proveedor: Casa Fresno (establecimiento ficticio)
+Domicilio del proveedor: Calle de Práctica 55, Durango, Durango
+
+Bien y comprobante: cafetera Brisa B2, ticket CF-014.
+Fecha de compra: 8 de diciembre de 2026.
+Hechos: En la tienda vi la cafetera anunciada en $500 MXN. Al revisar el ticket observé un cobro de $650 MXN por esa misma cafetera.
+Petición: Solicito la devolución de los $150 MXN de diferencia.
+Atención solicitada: En la oficina de defensa del consumidor de Durango.
